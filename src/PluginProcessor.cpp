@@ -19,8 +19,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout Fr4nkyProcessor::layout()
             l.add(std::make_unique<juce::AudioParameterChoice>(id, i.name, c, (int)i.def));
             break;
         }
-        case K_SWITCH:
-            l.add(std::make_unique<juce::AudioParameterBool>(id, i.name, i.def >= 0.5f));
+        case K_SWITCH:   /* (a choice of two: its value comes back from the saved state exactly as it was) */
+            l.add(std::make_unique<juce::AudioParameterChoice>(id, i.name, juce::StringArray{"OFF", "ON"}, i.def >= 0.5f ? 1 : 0));
             break;
         case K_INT:
             l.add(std::make_unique<juce::AudioParameterInt>(id, i.name, (int)i.lo, (int)i.hi, (int)i.def));
