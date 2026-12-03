@@ -1,0 +1,95 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (FR4NKY) */
+/* The editor: FR4NKY's lab. A dark gunmetal chassis, and bolted into it the parts taken from the other plugins, each
+ * a plate in its donor's own colours (its paint, its legends, its knobs), sewn to its neighbours. Each part's name
+ * plate says whose it is: a click on it puts another donor's part in the slot (or leaves the slot empty).
+ *
+ *   row 1   OSCILLATORS (the donor's), PROBLEM 6's POLY MOD and PAN SPREAD, the FILTER (the donor's)
+ *   row 2   the lab's ENVELOPES and LFO 1, F1VE's MOD, the lab's GLOBAL
+ *   row 3   the effects in their order: DISTORTION, CHORUS, LO-FI, DELAY, REVERB, SOLARIUM FX, MASTER
+ *
+ * 1640 x 940, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
+#pragma once
+#include "PluginProcessor.h"
+#include "SectionZoom.h"
+#include "ui/Look.h"
+#include "ui/Render.h"
+#include <juce_audio_utils/juce_audio_utils.h>
+
+class Fr4nkyPanel : public juce::Component, private juce::Timer
+{
+public:
+    static constexpr int W = 1640, H = 940;
+    explicit Fr4nkyPanel(Fr4nkyProcessor &);
+    ~Fr4nkyPanel() override;
+    void paint(juce::Graphics &) override;
+    void paintOverChildren(juce::Graphics &) override;
+    void resized() override {}
+
+    Fr4nkyProcessor &proc;
+    szoom::Sharp sharp;
+    std::vector<szoom::Section> zoomSections();
+    void redrawPanel()
+    {
+        background = juce::Image();
+        repaint();
+    }
+    /* what a knob shows while it turns */
+    void touch(int p, juce::Rectangle<int> at);
+    juce::String valueText(int p) const;
+
+    struct Live {
+        virtual ~Live() = default;
+        virtual void poll() = 0;
+    };
+    std::vector<Live *> live;
+    void timerCallbackForShot() { timerCallback(); }
+
+    /* the parts */
+    enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, NMODULE };
+    struct Style {
+        juce::Colour top, bottom, legend, accent, glass;
+        rvart::Tone knob = rvart::BLACK;
+        int material = 0;        /* 0 paint, 1 brushed metal, 2 cream enamel, 3 wood cheeks */
+        juce::String donor;
+    };
+    Style styleOf(int m) const;
+    int slotParam(int m) const;
+    bool isEmpty(int m) const;
+    juce::Rectangle<float> moduleRect(int m) const;
+    juce::String moduleTitle(int m) const;
+    juce::Rectangle<float> plateOf(int m) const;   /* its donor's name plate (the click) */
+
+private:
+    void timerCallback() override;
+    void paintBackground(juce::Graphics &, float sc);
+    void drawModule(juce::Graphics &, int m, float sc);
+    void layoutControls();
+    juce::SharedResourcePointer<rvui::UiResources> res;
+    rvui::Look look;
+    juce::Image background;
+    float backgroundScale = 0.0f;
+    float slotWas[fk::NP] = {};
+    int shownParam = -1;
+    double shownAt = 0.0;
+    juce::Rectangle<int> shownNear;
+    int serialWas = -1;
+    std::vector<std::unique_ptr<juce::Component>> owned;
+    friend class Fr4nkyEditor;
+};
+
+class Fr4nkyEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit Fr4nkyEditor(Fr4nkyProcessor &);
+    ~Fr4nkyEditor() override;
+    void resized() override;
+    void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff15171a)); }
+
+private:
+    Fr4nkyProcessor &proc;
+    Fr4nkyPanel panel;
+    bool sized = false;
+    szoom::Driver zoom{*this, panel, (float)Fr4nkyPanel::W, (float)Fr4nkyPanel::H, juce::Colour(0xffd9dccb), juce::Colour(0xffd9dccb), &panel.sharp};
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Fr4nkyEditor)
+};

@@ -1,0 +1,1282 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (FR4NKY) */
+#include "Engine.h"
+#include "hy/Waves.h"
+#include "f5/Fx.h"
+#include "pk/Fx.h"
+#include "pk/Wavetables.h"
+#include "sol/fx.h"
+extern "C" {
+#include "tz/timezone.h"
+}
+#include <algorithm>
+#include <cmath>
+
+namespace tg
+{
+/* TREEGONE's (PROPHET 67's) band-limited step: a Kaiser-windowed sinc over 16 samples, integrated once (the step) and
+ * its residual once more (the ramp's), 1024 points a sample. Made once, shared */
+const float *blepTables()
+{
+    static const std::vector<float> t = [] {
+        const int H = BL_H, OS = BL_OS, N = BL_N;
+        const double fc = 0.9, beta = 8.0, pi = 3.14159265358979323846;
+        auto i0 = [](double x) {
+            double s = 1, term = 1;
+            for (int k = 1; k < 60; k++) {
+                term *= (x / (2 * k)) * (x / (2 * k));
+                s += term;
+            }
+            return s;
+        };
+        std::vector<double> h(N), B(N), R(N);
+        for (int i = 0; i < N; i++) {
+            double x = -H + (double)i / OS, r = x / H;
+            double w = std::fabs(r) <= 1 ? i0(beta * std::sqrt(1 - r * r)) / i0(beta) : 0;
+            double sc = x == 0 ? 1.0 : std::sin(pi * fc * x) / (pi * fc * x);
+            h[i] = fc * sc * w;
+        }
+        double acc = 0;
+        B[0] = 0;
+        for (int i = 1; i < N; i++)
+            B[i] = (acc += 0.5 * (h[i - 1] + h[i]) / OS);
+        double total = B[2 * H * OS];
+        for (int i = 0; i < N; i++)
+            B[i] /= total;
+        acc = 0;
+        R[0] = 0;
+        for (int i = 1; i < N; i++) {
+            double x0 = -H + (double)(i - 1) / OS, x1 = -H + (double)i / OS;
+            double e0 = B[i - 1] - (x0 >= 0 ? 1.0 : 0.0), e1 = B[i] - (x1 >= 0 ? 1.0 : 0.0);
+            if (x0 < 0 && x1 >= 0)
+                e0 = B[i - 1];
+            R[i] = (acc += 0.5 * (e0 + e1) / OS);
+        }
+        double drift = R[2 * H * OS];
+        std::vector<float> out(2 * N);
+        for (int i = 0; i < N; i++) {
+            out[i] = (float)B[i];
+            out[N + i] = (float)(R[i] - drift * std::min(1.0, (double)i / (2 * H * OS)));
+        }
+        out[N - 1] = 1.0f;
+        out[2 * N - 1] = 0.0f;
+        return out;
+    }();
+    return t.data();
+}
+} // namespace tg
+
+namespace fk
+{
+using tg::clampf;
+using tg::fexp2;
+using tg::flushDn;
+using tg::maxf;
+using tg::minf;
+using tg::softT;
+
+namespace
+{
+constexpr float PI_F = 3.14159265358979f, TWO_PI = 6.28318530717959f;
+constexpr float VOICE_GAIN = 0.4f;
+const float PAN_SLOT[MAXV] = {-0.3f, 0.3f, -0.15f, 0.15f, -0.25f, 0.25f, -0.05f, 0.05f,
+                              -0.2f, 0.2f, -0.1f, 0.1f, -0.28f, 0.28f, -0.02f, 0.02f};
+const float UNI_DET[4] = {-1.0f, 1.0f, -0.33f, 0.33f};
+const float UNI_PAN[4] = {-0.8f, 0.8f, -0.35f, 0.35f};
+const float SS_DET[6] = {-1.0f, 1.0f, -0.62f, 0.62f, -0.25f, 0.25f};
+
+inline float ktime(float v) { return 0.001f * std::pow(10000.0f, clampf(v, 0.0f, 1.0f)); }   /* 1 ms .. 10 s */
+inline float coef(float sec, float sr) { return 1.0f - std::exp(-1.0f / maxf(sec * sr, 1.0f)); }
+inline int stepOf(float v, int n)
+{
+    int i = (int)(v * (float)n);
+    return i < 0 ? 0 : i >= n ? n - 1 : i;
+}
+inline float bipCurve(float a) { return a * std::fabs(a); }   /* (small amounts fine) */
+
+/* PROBLEM 6's and KONSEQUENT 73's wave knob: triangle > saw > square > narrow pulse, continuously */
+inline void morphWave(tg::Wave &w, float k, float pwMod)
+{
+    k = clampf(k, 0.0f, 1.0f);
+    w.shape = 1;
+    w.pk = 0.5f;
+    w.sw = 0.0f;
+    w.wTri = w.wSaw = w.wPul = 0.0f;
+    float pw = 0.5f;
+    if (k < 1.0f / 3.0f) {
+        float t = k * 3.0f;
+        w.wTri = 1.0f - t;
+        w.wSaw = t;
+    } else if (k < 2.0f / 3.0f) {
+        float t = (k - 1.0f / 3.0f) * 3.0f;
+        w.wSaw = 1.0f - t;
+        w.wPul = t;
+    } else {
+        float t = (k - 2.0f / 3.0f) * 3.0f;
+        w.wPul = 1.0f;
+        pw = 0.5f - 0.44f * t;
+    }
+    w.pw = clampf(pw + pwMod, 0.04f, 0.96f);
+    w.dc = w.wPul * (2.0f * w.pw - 1.0f);
+}
+/* TREEGONE's buttons: any of triangle, saw, pulse; the gain kept as the Trigon's (louder, not their sum) */
+inline float tgWave(tg::Wave &w, float k, float pw)
+{
+    static const int M[7][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {1, 1, 0}, {0, 1, 1}, {1, 0, 1}, {1, 1, 1}};
+    const int *m = M[stepOf(k, 7)];
+    w.set3(m[0] != 0, m[1], m[2] != 0, pw);
+    float n = (float)(m[0] + m[1] + m[2]);
+    return n <= 1.0f ? 1.0f : 1.0f / std::sqrt(n * 0.8f);
+}
+/* SCH1T's waves (the GAIA's): 0 saw, 1 square, 2 pulse, 3 triangle, 4 sine, 5 super saw */
+inline void scWave(tg::Wave &w, int f, float var)
+{
+    switch (f) {
+    case 1: w.set3(false, 0, true, 0.5f); break;
+    case 2: w.set3(false, 0, true, 0.5f - 0.44f * var); break;
+    case 3: w.set3(true, 0, false, 0.5f); break;
+    default: w.set3(false, 1, false, 0.5f); break;
+    }
+}
+/* PIPAPO's wavetables: table t, position 0..1 over its five waves, read at the band-limited copy for this pitch */
+inline float ppRead(int t, float pos, float ph, float inc)
+{
+    float maxH = 0.45f / maxf(inc, 1e-6f);
+    int m = 0, H = 128;
+    while ((float)H > maxH && m < pk::WT_MIPS - 1) {
+        H >>= 1;
+        m++;
+    }
+    float wp = clampf(pos, 0.0f, 1.0f) * (float)(pk::WT_WAVES - 1);
+    int w0 = std::min((int)wp, pk::WT_WAVES - 2);
+    float wf = wp - (float)w0;
+    float x = ph * (float)pk::WT_LEN;
+    int i = std::min((int)x, pk::WT_LEN - 1);
+    float fr = x - (float)i;
+    const float *a = pk::wtWave(t, w0, m), *b = pk::wtWave(t, w0 + 1, m);
+    float ya = a[i] + fr * (a[i + 1] - a[i]), yb = b[i] + fr * (b[i + 1] - b[i]);
+    return ya + wf * (yb - ya);
+}
+/* SOLARIUM-23A's VCOs: sine > triangle > saw > ramp > square > pulse, morphed, polyBLEP'd as its own */
+inline float solBlep(float t, float dt)
+{
+    if (t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+inline float solWave(float ph, float inc, float wave, float pw)
+{
+    const float idt = maxf(inc, 1e-6f);
+    pw = clampf(pw, 0.04f, 0.96f);
+    auto shape = [&](int s) -> float {
+        switch (s) {
+        case 0: return std::sin(TWO_PI * ph);
+        case 1: return 1.0f - 4.0f * std::fabs(ph - 0.5f);
+        case 2: return 2.0f * ph - 1.0f - solBlep(ph, idt);
+        case 3: return -(2.0f * ph - 1.0f - solBlep(ph, idt));
+        default: {
+            float w = s == 4 ? pw : pw * 0.22f;
+            float q = (ph < w ? 1.0f : -1.0f) + solBlep(ph, idt);
+            float t2 = ph + 1.0f - w;
+            q -= solBlep(t2 >= 1.0f ? t2 - 1.0f : t2, idt);
+            return q;
+        }
+        }
+    };
+    float wpos = clampf(wave, 0.0f, 1.0f) * 5.0f;
+    int s0 = std::min((int)wpos, 4);
+    float fr = wpos - (float)s0, o = shape(s0);
+    if (fr > 0.001f)
+        o += fr * (shape(s0 + 1) - o);
+    return o * 0.8f;
+}
+/* DURST's waves: group g, SCAN 0..1 through it (each wave into the next) */
+inline float duRead(int g, float pos, float ph, float inc)
+{
+    const auto &gr = hy::WGROUP[g];
+    const auto &bank = hy::WaveBank::get();
+    int m = hy::mipFor(inc);
+    float wp = clampf(pos, 0.0f, 1.0f) * (float)std::max(gr.count - 1, 0);
+    int w0 = std::min((int)wp, std::max(gr.count - 2, 0));
+    float wf = gr.count > 1 ? wp - (float)w0 : 0.0f;
+    float ya = hy::readTab(bank.table(gr.first + w0, m), ph);
+    if (gr.count < 2 || wf <= 0.0f)
+        return ya;
+    float yb = hy::readTab(bank.table(gr.first + w0 + 1, m), ph);
+    return ya + wf * (yb - ya);
+}
+} // namespace
+
+Engine::Engine()
+{
+    for (int p = 0; p < NP; p++)
+        P[p] = info(p).def;
+    tab = tg::blepTables();
+    uint32_t s = 0x1234567u;
+    for (int i = 0; i < MAXV; i++) {
+        V[i].seed = 0x9E3779B9u * (uint32_t)(i + 1);
+        for (float &r : V[i].vr)
+            r = tg::rndF(s);
+    }
+}
+
+Engine::~Engine()
+{
+    if (reverb)
+        tz_free(reverb);
+}
+
+void Engine::prepare(double sampleRate, int maxBlock)
+{
+    sr = (float)sampleRate;
+    pk::wtInit();
+    (void)hy::WaveBank::get();
+    if (!chorus) {
+        chorus = std::make_unique<pk::Fx>();
+        hall = std::make_unique<pk::Fx>();
+        lofi = std::make_unique<f5::Effect>();
+        plate = std::make_unique<f5::Plate>();
+        solFx[0] = std::make_unique<sol::EffectSlot>();
+        solFx[1] = std::make_unique<sol::EffectSlot>();
+    }
+    chorus->prepare(sr);
+    hall->prepare(sr);
+    lofi->prepare(sr);
+    plate->prepare(sr);
+    solFx[0]->prepare(sr, 0x2342u);
+    solFx[1]->prepare(sr, 0x2342u + 77u);
+    dist.prepare(sr);
+    delay.prepare(sr);
+    comp.prepare(sr);
+    dj.prepare(sr);
+    if (!reverb)
+        reverb = tz_new(sr);
+    else
+        tz_set_rate(reverb, sr);
+    for (int p = 0; p < TZ_NPARAM; p++)
+        tz_param(reverb, p, tz_param_info(p)->def);
+    rvEra = -1;
+    tL.assign((size_t)std::max(maxBlock, 64), 0.0f);
+    tR.assign((size_t)std::max(maxBlock, 64), 0.0f);
+    panic();
+}
+
+/* --------------------------------------------------------------- the notes --- */
+void Engine::start(Voice &v, int note, float vel, float det, float pan, float ug, int id)
+{
+    const bool legato = v.on && v.gate;
+    v.on = true;
+    v.gate = true;
+    v.sus = false;
+    v.note = note;
+    v.id = id;
+    v.vel = vel;
+    v.det = det;
+    v.pan = pan;
+    v.ug = ug;
+    v.slot = (int)(&v - V);
+    v.age = ++ageN;
+    v.t = (float)note;
+    float gl = P[G_GLIDE];
+    if (gl <= 0.001f || lastNote < 0)
+        v.p = v.t;
+    else if (!legato)
+        v.p = (float)lastNote;
+    if (!legato) {
+        v.fst = v.ast = 1;
+        v.fade = 1.0f;
+    }
+}
+
+void Engine::trigger(int note, float vel, float det, float pan, float ug, int id)
+{
+    const int n = P[G_VOICES] >= 0.5f ? 16 : 8;
+    int best = -1;
+    /* the same note still ringing out: that voice again */
+    for (int i = 0; i < n; i++)
+        if (V[i].on && !V[i].gate && V[i].note == note && V[i].id != id && !V[i].pend && V[i].det == det) {
+            best = i;
+            break;
+        }
+    if (best < 0)
+        for (int i = 0; i < n; i++)
+            if (!V[i].on) {
+                best = i;
+                break;
+            }
+    if (best < 0) {                                  /* taken: the oldest let go, or the oldest of all */
+        uint32_t ba = 0xffffffffu;
+        for (int pass = 0; pass < 2 && best < 0; pass++)
+            for (int i = 0; i < n; i++) {
+                const Voice &v = V[i];
+                if (v.pend || (pass == 0 && v.gate))
+                    continue;
+                if (v.age < ba) {
+                    ba = v.age;
+                    best = i;
+                }
+            }
+        if (best < 0)
+            best = 0;
+        Voice &v = V[best];
+        v.pend = true;
+        v.pnote = note;
+        v.pvel = vel;
+        v.pdet = det;
+        v.ppan = pan;
+        v.pug = ug;
+        v.pid = id;
+        v.gate = false;
+        v.fade = minf(v.fade, 0.999f);
+        return;
+    }
+    Voice &v = V[best];
+    if (v.on && !v.gate) {                           /* (its own release: a fresh start, its phase going on) */
+        v.on = false;
+    }
+    start(v, note, vel, det, pan, ug, id);
+}
+
+void Engine::noteOn(int note, float vel)
+{
+    if (vel <= 0.0f) {
+        noteOff(note);
+        return;
+    }
+    const int id = (int)(++idN & 0x7fffffff);
+    if (P[G_UNISON] >= 0.5f) {
+        const float d = P[G_DETUNE] * P[G_DETUNE] * 0.45f, ug = 0.55f;
+        for (int u = 0; u < 4; u++)
+            trigger(note, vel, UNI_DET[u] * d, UNI_PAN[u] * 0.9f, ug, id);
+    } else {
+        int slot = (int)(idN % MAXV);
+        trigger(note, vel, 0.0f, PAN_SLOT[slot], 1.0f, id);
+    }
+    lastNote = note;
+}
+
+void Engine::noteOff(int note)
+{
+    for (auto &v : V) {
+        if (v.pend && v.pnote == note) {             /* (taken for this note, not started yet: never mind) */
+            v.pend = false;
+            continue;
+        }
+        if (v.on && v.gate && v.note == note) {
+            if (susOn)
+                v.sus = true;
+            else {
+                v.gate = false;
+                v.fst = v.ast = 3;
+            }
+        }
+    }
+}
+
+void Engine::sustain(bool on)
+{
+    susOn = on;
+    if (!on)
+        for (auto &v : V)
+            if (v.on && v.sus) {
+                v.sus = false;
+                v.gate = false;
+                v.fst = v.ast = 3;
+            }
+}
+
+void Engine::allOff()
+{
+    for (auto &v : V)
+        if (v.on) {
+            v.gate = false;
+            v.sus = false;
+            v.pend = false;
+            v.fst = v.ast = 3;
+        }
+}
+
+void Engine::panic()
+{
+    for (auto &v : V) {
+        uint32_t seed = v.seed;
+        float vr[6];
+        std::copy(std::begin(v.vr), std::end(v.vr), vr);
+        v = Voice();
+        v.seed = seed;
+        std::copy(vr, vr + 6, v.vr);
+        v.oa.clear();
+        v.ob.clear();
+        v.sub.clear();
+        for (auto &o : v.ss)
+            o.clear();
+    }
+    if (chorus) {
+        chorus->clear();
+        hall->clear();
+        lofi->clear();
+        plate->clear();
+        solFx[0]->clear();
+        solFx[1]->clear();
+        dist.clear();
+        delay.clear();
+    }
+    if (reverb)
+        tz_reset(reverb);
+    lastNote = -1;
+}
+
+int Engine::voicesSounding() const
+{
+    int n = 0;
+    for (const auto &v : V)
+        n += v.on ? 1 : 0;
+    return n;
+}
+
+/* -------------------------------------------------------------- the filters --- */
+/* each donor's filter, one step at the oversampled rate fs. hz: the cutoff; res 0..1 */
+float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, float res)
+{
+    const float drive = P[F_DRIVE];
+    if (src != v.fsrc || type != v.ftype) {          /* (another filter in the slot: it starts empty) */
+        std::fill(std::begin(v.s), std::end(v.s), 0.0f);
+        std::fill(std::begin(v.ty), std::end(v.ty), 0.0f);
+        std::fill(std::begin(v.s2), std::end(v.s2), 0.0f);
+        std::fill(std::begin(v.ty2), std::end(v.ty2), 0.0f);
+        v.ffb = v.ffb2 = 0.0f;
+        v.emph = v.deemph = 0.0f;
+        v.a.clear();
+        v.b.clear();
+        v.fsrc = src;
+        v.ftype = type;
+    }
+    switch (src) {
+    case S_P6: {
+        if (type == 1) {                             /* the Prophet-6's high-pass: two poles, gentle */
+            float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+            v.a.step(x * (1.0f + 2.0f * drive), g, 1.45f - 0.75f * res);
+            return softT(v.a.hp);
+        }
+        /* PROBLEM 6's low-pass: four OTA one-poles in a zero-delay loop, the input through its cubic */
+        float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+        float G = g / (1.0f + g), G2 = G * G, G4 = G2 * G2, oG = 1.0f - G;
+        float k = res * 4.05f;
+        float S = G * G2 * oG * v.s[0] + G2 * oG * v.s[1] + G * oG * v.s[2] + oG * v.s[3];
+        float y4 = (G4 * x + S) / (1.0f + k * G4);
+        float drv = 1.0f + 3.0f * drive;
+        float u = tg::sat((x - k * y4) * drv * 0.8f) / (drv * 0.8f);
+        float in = u;
+        for (int i = 0; i < 4; i++) {
+            float rs = tg::ota(in - v.s[i]) * G;
+            float y = rs + v.s[i];
+            v.s[i] = y + rs;
+            in = y;
+        }
+        return in * (1.0f + 0.25f * k);
+    }
+    case S_TG: {
+        /* TREEGONE's three: the ladder (4 or 2 pole), LP1 OTA, the SVF (here its band) */
+        const float wk = TWO_PI / fs;
+        const float drv = 1.0f + 5.0f * drive * std::sqrt(drive);
+        x *= drv;
+        float y;
+        if (type <= 1) {
+            float g = 1.0f - fexp2(-wk * hz * 1.4427f * 1.08f), k = 4.3f * res;
+            float fb = 0.5f * (v.s[3] + v.ffb);
+            v.ffb = v.s[3];
+            float u = softT(x * 0.85f - k * fb);
+            float t0 = softT(v.s[0]), t1 = softT(v.s[1]), t2 = softT(v.s[2]), t3 = softT(v.s[3]);
+            v.s[0] += g * (u - t0);
+            v.s[1] += g * (t0 - t1);
+            v.s[2] += g * (t1 - t2);
+            v.s[3] += g * (t2 - t3);
+            y = (type == 1 ? v.s[1] : v.s[3]) * (1.0f + 0.18f * k) * 1.2f;
+        } else if (type == 2) {
+            float g = 1.0f - fexp2(-wk * hz * 1.4427f * 1.06f), k = res * 1.22f;
+            float fb = 0.5f * (v.s[3] + v.ffb);
+            v.ffb = v.s[3];
+            float u = tg::sat(x - 4.0f * k * fb);
+            v.s[0] += g * tg::ota(u - v.s[0]);
+            v.s[1] += g * tg::ota(v.s[0] - v.s[1]);
+            v.s[2] += g * tg::ota(v.s[1] - v.s[2]);
+            v.s[3] += g * tg::ota(v.s[2] - v.s[3]);
+            y = v.s[3] * (1.0f + 0.45f * k);
+        } else {
+            float g = tg::tanW(minf(PI_F * hz / fs, 1.2f)), kd = 2.0f - 2.12f * std::pow(res, 0.8f);
+            float a1 = 1.0f / (1.0f + g * (g + kd)), a2 = g * a1;
+            float in = tg::sat(x);
+            float v3 = in - v.s[1], v1 = a1 * v.s[0] + a2 * v3, v2 = v.s[1] + g * v1;
+            v.s[0] = 3.0f * softT((2.0f * v1 - v.s[0]) * (1.0f / 3.0f));
+            v.s[1] = 2.0f * v2 - v.s[1];
+            y = v1 * 1.4f / (1.0f + 0.5f * res);
+        }
+        return y / (1.0f + 0.12f * (drv - 1.0f));
+    }
+    case S_PP: {
+        /* PIPAPO's: OVERDRIVE before, one or two OTA state-variable stages (their damping rising with the band's
+         * level: the resonance rounds off), low, band or high pass */
+        if (drive > 0.0005f) {
+            float dg = 1.0f + 9.0f * drive, db = 0.12f * drive, doff = pk::softT(db);
+            x = (pk::softT(x * dg * 0.5f + db) - doff) * 2.0f / std::sqrt(dg);
+        }
+        const int shape = type / 2;                  /* 0 LP, 1 BP, 2 HP */
+        const bool f24 = (type & 1) != 0;
+        float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+        float k1 = 2.0f - 1.97f * res, k2 = 2.0f - 1.6f * res;
+        auto svf = [&](float in, float kk, float *st, float &lp, float &bp, float &hp) {
+            kk += 0.3f * st[2] * st[2];
+            float a1 = 1.0f / (1.0f + g * (g + kk)), a2 = g * a1, a3 = g * a2;
+            float v3 = in - st[1], v1 = a1 * st[0] + a2 * v3, v2 = st[1] + a2 * st[0] + a3 * v3;
+            st[0] = 2.0f * v1 - st[0];
+            st[1] = 2.0f * v2 - st[1];
+            st[0] = 3.0f * pk::softT(st[0] * (1.0f / 3.0f));
+            st[2] = v1;
+            lp = v2;
+            bp = v1;
+            hp = in - kk * v1 - v2;
+        };
+        float lp, bp, hp, y;
+        svf(x, k1, v.s, lp, bp, hp);
+        y = shape == 0 ? lp : shape == 1 ? bp * (0.35f + 0.65f * maxf(k1, 0.03f)) * 1.6f : hp;
+        if (f24) {
+            float lp2, bp2, hp2;
+            svf(y, k2, v.s + 3, lp2, bp2, hp2);
+            y = shape == 0 ? lp2 : shape == 1 ? bp2 * (0.5f + 0.5f * k2) * 1.4f : hp2;
+            if (shape == 0)
+                y *= 1.0f + 0.55f * res;
+        } else if (shape == 0)
+            y *= 1.0f + 0.3f * res;
+        return y;
+    }
+    case S_F5: {
+        /* F1VE's: the Prophet-5 Rev 4's 4-pole (four saturating OTA stages, the resonance from the last averaged over
+         * two samples), DRIVE its own stage before it (an asymmetric soft clip whose ceiling comes down as it turns) */
+        float g = 1.0f - fexp2(-TWO_PI / fs * hz * 1.4427f * 1.06f);
+        const float drvC = drive;
+        float k = res * 1.24f * (1.0f + 0.28f * drvC);
+        float dg = 1.0f + 7.0f * drvC * std::sqrt(drvC);
+        const float dA = 2.0f - 1.38f * std::sqrt(drvC * std::sqrt(drvC)), dB = 0.6f * dA * drvC, dB0 = dA * softT(dB / dA);
+        float pre = dA * softT((x * dg * 1.35f + dB) / dA) - dB0;
+        float fb = 0.5f * (v.s[3] + v.ffb);
+        v.ffb = v.s[3];
+        float u = tg::sat(pre - 4.0f * k * fb + 0.06f) - 0.0597f;
+        v.s[0] += g * tg::ota(u - v.s[0]);
+        v.s[1] += g * tg::ota(v.s[0] - v.s[1]);
+        v.s[2] += g * tg::ota(v.s[1] - v.s[2]);
+        v.s[3] += g * tg::ota(v.s[2] - v.s[3]);
+        return v.s[3] * (1.0f + 0.3f * k) * (1.0f / 1.25f) * (1.0f + 0.75f * drvC) * 0.8f;
+    }
+    case S_K37: {
+        /* KONSEQUENT 73's ladder: four saturating stages, the feedback from the fourth, the output from the stage
+         * the slope picks; then MULTIDRIVE (an OTA, then a FET) */
+        auto th = [](float z) { return softT(z); };
+        float g = 1.0f - std::exp(-TWO_PI * hz / fs);
+        float kres = res;
+        float fb = 0.5f * (v.s[3] + v.ffb);
+        v.ffb = v.s[3];
+        float xin = x * 0.45f;
+        float u = th(xin * (1.0f + 1.2f * kres) - 4.0f * kres * (fb - 0.22f * xin));
+        v.s[0] += g * (u - v.ty[0]);
+        v.ty[0] = th(v.s[0]);
+        v.s[1] += g * (v.ty[0] - v.ty[1]);
+        v.ty[1] = th(v.s[1]);
+        v.s[2] += g * (v.ty[1] - v.ty[2]);
+        v.ty[2] = th(v.s[2]);
+        v.s[3] += g * (v.ty[2] - v.ty[3]);
+        v.ty[3] = th(v.s[3]);
+        float y = v.s[type] * (1.0f + 0.55f * kres) * (type == 0 ? 0.85f : 1.0f) * 2.2f;
+        if (drive > 0.0005f) {
+            float gd = 1.0f + drive * drive * 12.0f;
+            float ota = th(y * gd + 0.2f * drive) - th(0.2f * drive);
+            float fet = ota;
+            if (drive > 0.45f) {
+                float h = (drive - 0.45f) / 0.55f;
+                float z = ota * (1.0f + h * 6.0f);
+                float hard = z / std::pow(1.0f + std::pow(std::fabs(z), 4.0f), 0.25f);
+                fet = ota + (hard - ota) * h;
+            }
+            y = fet * std::pow(0.6f / th(0.6f * gd), 1.4f);
+        }
+        return y;
+    }
+    case S_DU: {
+        /* DURST's filter 1 (its types up to the 8-pole) */
+        float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+        if (drive > 0.0f)
+            x = hy::softT(x * (1.0f + 9.0f * drive));
+        float y;
+        switch (type) {
+        case 0:
+        case 1:
+        case 2:
+        case 7: {
+            float G = g / (1.0f + g), G2 = G * G, G4 = G2 * G2, oG = 1.0f - G;
+            float k = res * 4.15f;
+            bool fat = type == 2;
+            float xi = fat ? x * (1.0f + k) : x;
+            float S = G * G2 * oG * v.s[0] + G2 * oG * v.s[1] + G * oG * v.s[2] + oG * v.s[3];
+            float y4 = (G4 * xi + S) / (1.0f + k * G4);
+            float u = hy::softT(xi - k * y4);
+            float st[4], in = u;
+            for (int i = 0; i < 4; i++) {
+                float vv = (in - v.s[i]) * G;
+                st[i] = vv + v.s[i];
+                v.s[i] = st[i] + vv;
+                in = st[i];
+            }
+            if (type == 7) {
+                for (int i = 4; i < 8; i++) {
+                    float vv = (in - v.s[i]) * G;
+                    float o = vv + v.s[i];
+                    v.s[i] = o + vv;
+                    in = o;
+                }
+                y = in * (1.0f + k * 0.3f);
+            } else
+                y = type == 1 ? st[1] : st[3];
+            if (!fat)
+                y *= 1.0f + 0.2f * k;
+            break;
+        }
+        case 3: {
+            float g3 = g * 0.57735f;
+            float G = g3 / (1.0f + g3), oG = 1.0f - G, G3 = G * G * G;
+            float k = res * 8.6f;
+            float S = G * G * oG * v.s[0] + G * oG * v.s[1] + oG * v.s[2];
+            float y3 = (G3 * x + S) / (1.0f + k * G3);
+            float u = hy::softT(x - k * y3);
+            float st[3], in = u;
+            for (int i = 0; i < 3; i++) {
+                float vv = (in - v.s[i]) * G;
+                st[i] = vv + v.s[i];
+                v.s[i] = st[i] + vv;
+                in = st[i];
+            }
+            y = st[2] * (1.0f + 0.15f * k);
+            break;
+        }
+        case 4:
+        case 5: {
+            float k = 2.0f - res * 2.08f;
+            v.a.step(x, g, k);
+            v.a.ic1 = 1.3f * hy::softT(v.a.ic1 * (1.0f / 1.3f));
+            y = type == 4 ? v.a.lo : v.a.hp;
+            break;
+        }
+        default: {
+            float k = 2.0f - res * 2.03f;
+            v.a.step(hy::sat(x * 0.9f) * 1.1f, g, k);
+            v.a.ic1 = 1.6f * hy::sat(v.a.ic1 * (1.0f / 1.6f));
+            v.a.ic2 = 1.8f * hy::sat(v.a.ic2 * (1.0f / 1.8f));
+            y = v.a.lo;
+            break;
+        }
+        }
+        return y;
+    }
+    default: {
+        /* SCH1T's (the GAIA's): two state-variable stages, -12 one, -24 both; LPF, HPF, BPF, PKG */
+        float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+        float cK = 2.0f - 1.96f * res, boost = 2.0f + 4.0f * res;
+        const bool s24 = type == 1 || type == 3;
+        const int mode = type <= 1 ? 0 : type <= 3 ? 1 : type == 4 ? 2 : 3;
+        float kk = s24 ? 1.848f : cK;
+        float a = 1.0f / (1.0f + g * (g + kk));
+        float hp = (x - (g + kk) * v.s[0] - v.s[1]) * a;
+        float bp = g * hp + v.s[0];
+        v.s[0] = g * hp + bp;
+        float lp = g * bp + v.s[1];
+        v.s[1] = g * bp + lp;
+        float y = mode == 0 ? lp : mode == 1 ? hp : mode == 2 ? kk * bp : x + boost * kk * bp;
+        if (s24) {
+            float a2 = 1.0f / (1.0f + g * (g + cK));
+            float hp2 = (y - (g + cK) * v.s[2] - v.s[3]) * a2;
+            float bp2 = g * hp2 + v.s[2];
+            v.s[2] = g * hp2 + bp2;
+            float lp2 = g * bp2 + v.s[3];
+            v.s[3] = g * bp2 + lp2;
+            y = mode == 0 ? lp2 : hp2;
+        }
+        float age = P[G_VINTAGE] + drive;
+        return softT(y * (0.8f + age * 0.9f)) * 1.25f / (1.0f + age * 0.5f);
+    }
+    }
+}
+
+/* ARIA's ladder (after Huovilainen): four one-pole stages, each pair's tanh, the feedback from the last averaged,
+ * part of the input in the feedback (the low end the resonance takes, partly restored); hp: the high-pass taps */
+float Engine::ariaLadder(float *y, float *ty, float &fbz, float x, float g, float k, bool hp)
+{
+    float fb = 0.5f * (y[3] + fbz);
+    fbz = y[3];
+    float u = softT(x * (1.0f + 2.0f * k) - 4.0f * k * fb);
+    y[0] += g * (u - ty[0]);
+    ty[0] = softT(y[0]);
+    y[1] += g * (ty[0] - ty[1]);
+    ty[1] = softT(y[1]);
+    y[2] += g * (ty[1] - ty[2]);
+    ty[2] = softT(y[2]);
+    y[3] += g * (ty[2] - ty[3]);
+    ty[3] = softT(y[3]);
+    if (hp)
+        return u - 4.0f * y[0] + 6.0f * y[1] - 4.0f * y[2] + y[3];
+    return y[3] * (1.0f + 0.6f * k);
+}
+
+/* --------------------------------------------------------------- a voice --- */
+void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
+{
+    const int osrc = oscSrc((int)P[OSC_SRC]);
+    const int fsrc = fltSrc((int)P[FLT_SRC]), ftype = std::min((int)P[F_TYPE], filterTypeCount(fsrc) - 1);
+    const float isr = 1.0f / sr, fs2 = 2.0f * sr;
+    const float vint = P[G_VINTAGE];
+    /* glide (per chunk) */
+    {
+        float gl = P[G_GLIDE];
+        if (gl > 0.001f) {
+            float k = coef(0.002f + 2.5f * gl * gl, sr / (float)n);
+            v.p += (v.t - v.p) * k;
+        } else
+            v.p = v.t;
+    }
+    /* slow drift (SLOP on PROBLEM 6, VINTAGE everywhere; SOLARIUM's VCOs wander a few cents of their own) */
+    {
+        if (tg::rndU(v.seed) % 97u == 0u)
+            v.driftT = tg::rndF(v.seed);
+        v.drift += (v.driftT - v.drift) * 0.004f;
+    }
+    float slop = vint * 0.12f + (osrc == S_P6 ? P[O_CHAR] * 0.35f : 0.0f) + (osrc == S_SOL ? 0.03f : 0.0f);
+    float base = v.p + 12.0f * P[O_OCT] + bendS * P[G_BEND] + v.det + slop * (v.vr[0] + v.drift);
+    float baseB = base + P[O_TUNE_B] + P[O_FINE_B] * 0.01f + slop * (v.vr[1] - v.drift);
+    float lfoSemi = 12.0f * (P[L_PITCH] * P[L_PITCH] + 0.06f * mwS);
+    /* PROBLEM 6: poly mod, pan spread */
+    const bool p6On = P[PM_SRC] >= 0.5f;
+    const float pmE = p6On ? bipCurve(P[PM_FENV]) : 0.0f, pmB = p6On ? bipCurve(P[PM_OSCB]) : 0.0f;
+    const float pfA = P[PM_FREQ] >= 0.5f ? 48.0f : 0.0f, pwA = P[PM_WAVE] >= 0.5f ? 0.45f : 0.0f,
+                pfC = P[PM_FILT] >= 0.5f ? 6.0f : 0.0f;
+    float panBase = v.pan;
+    if (p6On && v.ug >= 1.0f)                        /* (each voice its side, as far as SPREAD takes it) */
+        panBase = ((v.slot & 1) ? 1.0f : -1.0f) * (0.35f + 0.65f * (float)((v.slot >> 1) % 4) / 3.0f) * P[PM_SPREAD];
+    /* F1VE's MOD */
+    const bool modOn = P[MOD_SRC] >= 0.5f;
+    int mSrc[NMODSLOT], mDst[NMODSLOT];
+    float mAmt[NMODSLOT];
+    bool modAny = false;
+    for (int i = 0; i < NMODSLOT; i++) {
+        mSrc[i] = (int)P[M1_SRC + 3 * i];
+        mDst[i] = (int)P[M1_DST + 3 * i];
+        mAmt[i] = P[M1_AMT + 3 * i];
+        if (!modOn || mSrc[i] == MS_OFF || mDst[i] == MD_OFF || mAmt[i] == 0.0f)
+            mDst[i] = MD_OFF;
+        else
+            modAny = true;
+    }
+    const float l2hz = 0.05f * fexp2(P[L2_RATE] * 10.0f);
+    const int l2shape = (int)P[L2_SHAPE];
+    /* the filter's base (octaves above 20 Hz), its envelope's depth */
+    float velF = 1.0f - P[F_VEL] + P[F_VEL] * v.vel;
+    float cutBase = P[F_CUT] * 10.0f + P[F_KEY] * (v.p - 60.0f) / 12.0f + ccCut + 0.3f * vint * v.vr[3];
+    float envAmt = P[F_ENV] * 8.0f * velF;
+    float resBase = P[F_RES];
+    float lfoF = P[L_FILT] * P[L_FILT] * 5.0f, lfoW = P[L_WAVE] * 0.5f;
+    float ampVel = 1.0f - P[A_VEL] + P[A_VEL] * v.vel;
+    float gain = VOICE_GAIN * v.ug * ampVel;
+    /* the envelopes' rates */
+    float tsc = 1.0f + 0.25f * vint * v.vr[2];
+    float fA = coef(ktime(P[FE_A]) * tsc * 0.6f, sr), fD = coef(ktime(P[FE_D]) * tsc * 0.35f, sr),
+          fR = coef(ktime(P[FE_R]) * tsc * 0.35f, sr);
+    float aA = coef(ktime(P[AE_A]) * tsc * 0.6f, sr), aD = coef(ktime(P[AE_D]) * tsc * 0.35f, sr),
+          aR = coef(ktime(P[AE_R]) * tsc * 0.35f, sr);
+    const float fS = P[FE_S], aS = P[AE_S];
+    /* the waves: what the slot's donor makes of WAVE and CHARACTER */
+    const float wA = P[O_WAVE_A], wB = P[O_WAVE_B], chr = P[O_CHAR];
+    const float mixB0 = P[O_MIX], fm0 = P[O_FM];
+    const float gSub = P[O_SUB] * 0.5f, gNoise = P[O_NOISE] * P[O_NOISE] * 0.5f;
+    const bool sync = P[O_SYNC] >= 0.5f;
+    const int ppT = stepOf(chr, 60), duG = stepOf(chr, hy::NWGROUP);
+    const int scA = stepOf(wA, 6), scB = stepOf(wB, 6);
+    const float tgPw = 0.5f + 0.45f * (chr - 0.5f) * 2.0f;
+    tg::Wave waB, wbB, wSub;
+    wSub.set3(false, 0, true, 0.5f);
+    float tgGa = 1.0f, tgGb = 1.0f;
+    if (osrc == S_TG)
+        tgGb = tgWave(wbB, wB, tgPw);
+    else if (osrc == S_SC)
+        scWave(wbB, scB == 5 ? 0 : scB, chr);
+    else if (osrc == S_P6 || osrc == S_K37)
+        morphWave(wbB, wB, 0.0f);
+    const float ssD = 0.04f + 0.55f * chr * chr;     /* (the super saw's spread, semitones) */
+    const float steal = 1.0f / (0.004f * sr);
+    const float k37drive = 1.0f + 4.0f * chr;
+    const float solPw = 0.5f + 0.45f * (chr - 0.5f) * 2.0f;
+    const float post = fsrc == S_PP ? P[F_POST] : 0.0f;
+    const float kEm = 1.0f - std::exp(-TWO_PI * 1200.0f / sr), pGain = 1.0f + 12.0f * post, pComp = 1.0f / std::sqrt(pGain);
+    const float arOff = P[F_SPREAD] * 2.0f;          /* (ARIA: filter 2's cutoff, octaves from filter 1's) */
+    /* the cutoff: from where the last chunk ended to here (no steps) */
+    float cutNow = cutBase;
+    if (!v.cutOk) {
+        v.cutPrev = cutNow;
+        v.cutOk = true;
+    }
+    float cutStep = (cutNow - v.cutPrev) / (float)n, cutC = v.cutPrev;
+    v.cutPrev = cutNow;
+
+    for (int s = 0; s < n; s++) {
+        cutC += cutStep;
+        /* the envelopes (analogue: the attack aims past the top) */
+        if (v.fst == 1) {
+            v.fe += (1.3f - v.fe) * fA;
+            if (v.fe >= 1.0f) {
+                v.fe = 1.0f;
+                v.fst = 2;
+            }
+        } else if (v.fst == 2)
+            v.fe += (fS - v.fe) * fD;
+        else
+            v.fe += (0.0f - v.fe) * fR;
+        if (v.ast == 1) {
+            v.ae += (1.3f - v.ae) * aA;
+            if (v.ae >= 1.0f) {
+                v.ae = 1.0f;
+                v.ast = 2;
+            }
+        } else if (v.ast == 2)
+            v.ae += (aS - v.ae) * aD;
+        else
+            v.ae += (0.0f - v.ae) * aR;
+        float ae = v.ae;
+        if (v.fade < 1.0f) {                         /* taken: out on a smooth curve, then the note it was taken for */
+            v.fade -= steal;
+            if (v.fade <= 0.0f) {
+                v.fade = 1.0f;
+                v.fe = v.ae = 0.0f;
+                if (v.pend) {
+                    v.pend = false;
+                    v.on = false;
+                    start(v, v.pnote, v.pvel, v.pdet, v.ppan, v.pug, v.pid);
+                    v.p = v.t;
+                } else {
+                    v.on = false;
+                    return;
+                }
+                continue;
+            }
+            float f = v.fade;
+            ae *= f * f * (3.0f - 2.0f * f);
+        }
+        const float lf = lfo[s];
+        /* F1VE's MOD: LFO 2 (this voice's), the four slots */
+        float dP = 0, dPA = 0, dPB = 0, dWA = 0, dWB = 0, dCut = 0, dRes = 0, dMix = 0, dFm = 0, dAmp = 0, dPan = 0;
+        if (modAny) {
+            float ph = v.l2ph + l2hz * isr;
+            if (ph >= 1.0f) {
+                ph -= 1.0f;
+                v.l2sh = tg::rndF(v.seed);
+            }
+            v.l2ph = ph;
+            float l2;
+            switch (l2shape) {
+            case 1: l2 = 2.0f * ph - 1.0f; break;
+            case 2: l2 = 1.0f - 2.0f * ph; break;
+            case 3: l2 = ph < 0.5f ? 1.0f : -1.0f; break;
+            case 4: l2 = v.l2sh; break;
+            default: l2 = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
+            }
+            for (int i = 0; i < NMODSLOT; i++) {
+                if (mDst[i] == MD_OFF)
+                    continue;
+                float src;
+                switch (mSrc[i]) {
+                case MS_LFO1: src = lf; break;
+                case MS_LFO2: src = l2; break;
+                case MS_FENV: src = v.fe; break;
+                case MS_AENV: src = v.ae; break;
+                case MS_VEL: src = v.vel; break;
+                case MS_WHEEL: src = mwS; break;
+                case MS_KEY: src = (v.p - 60.0f) / 48.0f; break;
+                case MS_OSCB: src = v.obLast; break;
+                default: src = tg::rndF(v.seed); break;
+                }
+                float m = src * mAmt[i];
+                switch (mDst[i]) {
+                case MD_PITCH: dP += 24.0f * m; break;
+                case MD_PITCH_A: dPA += 24.0f * m; break;
+                case MD_PITCH_B: dPB += 24.0f * m; break;
+                case MD_WAVE_A: dWA += 0.5f * m; break;
+                case MD_WAVE_B: dWB += 0.5f * m; break;
+                case MD_CUTOFF: dCut += 5.0f * m; break;
+                case MD_RES: dRes += 0.5f * m; break;
+                case MD_MIX: dMix += 0.5f * m; break;
+                case MD_FM: dFm += m; break;
+                case MD_AMP: dAmp += m; break;
+                default: dPan += m; break;
+                }
+            }
+        }
+        const float semiL = lfoSemi * lf + dP;
+        const float mixB = clampf(mixB0 + dMix, 0.0f, 1.0f);
+        const float gA = minf(1.0f, 2.0f * (1.0f - mixB)) * 0.5f, gB = minf(1.0f, 2.0f * mixB) * 0.5f;
+        float pmNow = pmE * v.fe + pmB * v.obLast;
+        float waveModA = lfoW * lf + pwA * pmNow + dWA, waveModB = lfoW * lf + dWB;
+        float incA = minf(tg::hzOf(base + semiL + dPA + pfA * pmNow) * isr, 0.45f);
+        float incB = tg::hzOf(baseB + semiL + dPB) * isr;
+        /* osc A */
+        float a = 0.0f, b = 0.0f;
+        int wr = 0;
+        float wd = 0.0f;
+        switch (osrc) {
+        case S_P6:
+        case S_K37:
+            morphWave(waB, wA + waveModA, 0.0f);
+            a = v.oa.tick(tab, waB, incA, -1.0f, wr, wd);
+            break;
+        case S_TG:
+            tgGa = tgWave(waB, wA, clampf(tgPw + waveModA, 0.04f, 0.96f));
+            a = v.oa.tick(tab, waB, incA, -1.0f, wr, wd) * tgGa;
+            break;
+        case S_SC:
+            if (scA == 4) {                          /* the sine: the BLEP oscillator's phase, a plain sine */
+                tg::Wave w0;
+                w0.set3(false, 0, false, 0.5f);
+                v.oa.tick(tab, w0, incA, -1.0f, wr, wd);
+                a = std::sin(TWO_PI * v.oa.ph);
+            } else {
+                scWave(waB, scA == 5 ? 0 : scA, clampf(chr + waveModA, 0.0f, 1.0f));
+                a = v.oa.tick(tab, waB, incA, -1.0f, wr, wd);
+                if (scA == 5) {                      /* SUPER SAW: six more, spread round it */
+                    float acc = a * 0.62f;
+                    for (int i = 0; i < 6; i++) {
+                        int w2;
+                        float d2;
+                        acc += 0.3f * v.ss[i].tick(tab, waB, minf(incA * fexp2(SS_DET[i] * ssD / 12.0f), 0.45f), -1.0f, w2, d2);
+                    }
+                    a = acc * 0.62f;
+                }
+            }
+            break;
+        case S_SOL:
+        case S_PP:
+        case S_DU: {
+            float ph = v.pha + incA;
+            if (ph >= 1.0f) {
+                ph -= 1.0f;
+                wr = 1;
+                wd = minf(ph / incA, 0.999f);
+            }
+            v.pha = ph;
+            if (osrc == S_SOL)
+                a = solWave(ph, incA, wA + waveModA, solPw);
+            else
+                a = osrc == S_PP ? ppRead(ppT, wA + waveModA, ph, incA) * 0.9f : duRead(duG, wA + waveModA, ph, incA) * 0.85f;
+            break;
+        }
+        }
+        /* osc B: FM from A (linear, SOLARIUM's), synced to A */
+        const float fmA = clampf(fm0 + dFm, 0.0f, 1.5f);
+        if (fmA > 0.0f)
+            incB *= 1.0f + fmA * 2.5f * a;
+        incB = clampf(incB, 1e-7f, 0.45f);
+        const float rs = sync && wr ? wd : -1.0f;
+        switch (osrc) {
+        case S_P6:
+        case S_K37:
+        case S_TG: {
+            if (waveModB != 0.0f && osrc != S_TG)
+                morphWave(wbB, wB + waveModB, 0.0f);
+            int w2;
+            float d2;
+            b = v.ob.tick(tab, wbB, incB, rs, w2, d2) * tgGb;
+            break;
+        }
+        case S_SC: {
+            int w2;
+            float d2;
+            if (scB == 4) {
+                tg::Wave w0;
+                w0.set3(false, 0, false, 0.5f);
+                v.ob.tick(tab, w0, incB, rs, w2, d2);
+                b = std::sin(TWO_PI * v.ob.ph);
+            } else
+                b = v.ob.tick(tab, wbB, incB, rs, w2, d2);
+            break;
+        }
+        default: {
+            float ph = rs >= 0.0f ? incB * rs : v.phb + incB;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            v.phb = ph;
+            if (osrc == S_SOL)
+                b = solWave(ph, incB, wB + waveModB, solPw);
+            else
+                b = osrc == S_PP ? ppRead(ppT, wB + waveModB, ph, incB) * 0.9f : duRead(duG, wB + waveModB, ph, incB) * 0.85f;
+            break;
+        }
+        }
+        v.obLast = b;
+        /* the sub (a square an octave under A) and the noise */
+        int w3;
+        float d3;
+        float sub = gSub > 0.0f ? v.sub.tick(tab, wSub, incA * 0.5f, -1.0f, w3, d3) : 0.0f;
+        float x = gA * a + gB * b + gSub * sub + gNoise * tg::rndF(v.seed) + 2e-5f * tg::rndF(v.seed);
+        if (osrc == S_K37)                           /* KONSEQUENT 73's mixer: driven, a little asymmetric */
+            x = (softT(x * 0.5f * k37drive + 0.07f) - 0.0698860f) * 2.0f / std::sqrt(k37drive);
+        /* the filter, at twice the rate */
+        float oct = cutC + envAmt * v.fe + lfoF * lf + pfC * pmNow + dCut;
+        float hz = minf(20.0f * fexp2(clampf(oct, -1.0f, 10.6f)), 0.42f * fs2);
+        float res = clampf(resBase + dRes, 0.0f, 1.0f);
+        float yl, yr;
+        float u0, u1;
+        v.hb.up(x, u0, u1);
+        if (fsrc == S_AR) {
+            /* ARIA's two ladders: STEREO (1 left, 2 right), STEREO HP/LP (1 a high-pass), SERIAL, PARALLEL */
+            float hz2 = minf(20.0f * fexp2(clampf(oct + arOff, -1.0f, 10.6f)), 0.42f * fs2);
+            float g1 = 1.0f - std::exp(-TWO_PI * hz / fs2), g2 = 1.0f - std::exp(-TWO_PI * hz2 / fs2);
+            float k = res * 1.1f, xi = 0.7f;
+            float o1[2], o2[2];
+            const float in[2] = {u0, u1};
+            for (int q = 0; q < 2; q++) {
+                o1[q] = ariaLadder(v.s, v.ty, v.ffb, in[q] * xi, g1, k, ftype == 1);
+                o2[q] = ariaLadder(v.s2, v.ty2, v.ffb2, ftype == 2 ? o1[q] : in[q] * xi, g2, k, false);
+            }
+            float l0, l1, r0, r1;
+            if (ftype == 2) {
+                l0 = r0 = o2[0];
+                l1 = r1 = o2[1];
+            } else if (ftype == 3) {
+                l0 = r0 = 0.65f * (o1[0] + o2[0]);
+                l1 = r1 = 0.65f * (o1[1] + o2[1]);
+            } else {
+                l0 = o1[0];
+                l1 = o1[1];
+                r0 = o2[0];
+                r1 = o2[1];
+            }
+            yl = v.hb.down(l0, l1) * 1.3f;
+            yr = v.hb2.down(r0, r1) * 1.3f;
+        } else {
+            u0 = filter(v, fsrc, ftype, u0, hz, fs2, res);
+            u1 = filter(v, fsrc, ftype, u1, hz, fs2, res);
+            yl = yr = v.hb.down(u0, u1);
+        }
+        if (post > 0.0005f) {                        /* PIPAPO's POST DRIVE: after the filter, bright, gritty */
+            float y = 0.5f * (yl + yr);
+            v.emph += kEm * (y - v.emph);
+            float e = y + 1.6f * (y - v.emph);
+            float z = pk::softT(e * pGain * 0.6f) * 1.4f;
+            v.deemph += kEm * (z - v.deemph);
+            z = z - 0.45f * (z - v.deemph);
+            float m = minf(post * 6.0f, 1.0f);
+            float d = m * (z * pComp * 1.5f - y);
+            yl += d;
+            yr += d;
+        }
+        float amp = ae * gain * clampf(1.0f + dAmp, 0.0f, 2.0f);
+        float pan = clampf(panBase + dPan, -1.0f, 1.0f);
+        float gl = minf(1.0f, 1.0f - pan), gr = minf(1.0f, 1.0f + pan);
+        L[s] += yl * amp * gl;
+        R[s] += yr * amp * gr;
+    }
+    /* finished: its amp envelope at its end */
+    if (v.ast == 3 && v.ae < 2e-4f && !v.pend)
+        v.on = false;
+    for (float &f : v.s)
+        f = flushDn(f);
+    for (float &f : v.ty)
+        f = flushDn(f);
+    for (float &f : v.s2)
+        f = flushDn(f);
+    for (float &f : v.ty2)
+        f = flushDn(f);
+    v.ffb = flushDn(v.ffb);
+    v.ffb2 = flushDn(v.ffb2);
+    v.emph = flushDn(v.emph);
+    v.deemph = flushDn(v.deemph);
+    v.a.flush();
+    v.b.flush();
+    v.hb.flush();
+    v.hb2.flush();
+}
+
+/* ------------------------------------------------------------- the effects --- */
+/* DISTORTION (DRUMFRUIT) > CHORUS (PIPAPO) > LO-FI (F1VE) > DELAY (ARIA) > REVERB (PIPAPO's hall, F1VE's plate or
+ * TIMEZONE) > SOLARIUM's effector > MASTER (HEXENKESSEL's compressor and DJ filter) */
+void Engine::fxRender(float *L, float *R, int n)
+{
+    /* DISTORTION */
+    dist.process(L, R, n, P[DS_AMT], P[DS_SRC] >= 0.5f);
+    /* CHORUS */
+    const int ch = P[CH_SRC] >= 0.5f ? 1 : 0;
+    if (ch) {
+        if (!chWas)
+            chorus->clear();
+        pk::FxSet s;
+        s.dist = 0.0f;
+        s.chType = (int)P[CH_TYPE];
+        s.chMode = (int)P[CH_MODE];
+        s.chRate = P[CH_RATE];
+        s.chDepth = P[CH_DEPTH];
+        s.chFb = P[CH_FB];
+        s.chLevel = P[CH_MIX];
+        s.dlLevel = 0.0f;
+        s.rvLevel = 0.0f;
+        s.route = pk::FR_PARALLEL;
+        chorus->set(s);
+        chorus->process(L, R, n);
+    }
+    chWas = ch;
+    /* LO-FI */
+    const int lf = P[LF_SRC] >= 0.5f ? 1 : 0;
+    if (lf || lfWas) {
+        if (lf && !lfWas)
+            lofi->clear();
+        lofi->set(lf != 0, f5::FX_LOFI, P[LF_WOW] * 127.0f, P[LF_DEPTH] * 127.0f, P[LF_DRIVE] * 127.0f, false, 120.0f, 0.0f);
+        lofi->process(L, R, n);
+    }
+    lfWas = lf;
+    /* DELAY: the diffusion delay's wet beside the dry */
+    const int dl = P[DL_SRC] >= 0.5f ? 1 : 0;
+    if (dl) {
+        if (!dlWas)
+            delay.clear();
+        std::copy(L, L + n, tL.begin());
+        std::copy(R, R + n, tR.begin());
+        delay.process(tL.data(), tR.data(), n, P[DL_TIME], P[DL_FB], P[DL_DIFF], P[DL_CHAR], P[DL_MOD]);
+        const float m = P[DL_MIX] * 1.2f;
+        for (int i = 0; i < n; i++) {
+            L[i] += m * tL[(size_t)i];
+            R[i] += m * tR[(size_t)i];
+        }
+    }
+    dlWas = dl;
+    /* REVERB */
+    const int rv = (int)P[RV_SRC];
+    if (rv != rvWas) {
+        hall->clear();
+        plate->clear();
+        tz_reset(reverb);
+        rvEra = -1;
+    }
+    if (rv == 1) {                                   /* PIPAPO's hall: its 8-line network */
+        pk::FxSet s;
+        s.chLevel = 0.0f;
+        s.dlLevel = 0.0f;
+        s.rvLevel = P[RV_MIX] * 1.2f;
+        s.rvTime = P[RV_DECAY];
+        s.rvSize = 0.3f + 0.7f * P[RV_MORPH];
+        s.rvPre = P[RV_PRE];
+        s.route = pk::FR_PARALLEL;
+        hall->set(s);
+        hall->process(L, R, n);
+    } else if (rv == 2) {                            /* F1VE's plate (Dattorro's) */
+        plate->set(true, P[RV_MIX] * 127.0f, (1.0f - P[RV_MORPH]) * 127.0f, P[RV_PRE] * 127.0f, P[RV_DECAY] * 127.0f, 0.0f);
+        plate->process(L, R, n);
+    } else if (rv == 3) {                            /* TIMEZONE */
+        int era = (int)P[RV_ERA];
+        if (era != rvEra) {
+            tz_param(reverb, P_ERA, (float)era);
+            rvEra = era;
+        }
+        tz_param(reverb, P_MIX, P[RV_MIX]);
+        tz_param(reverb, P_DECAY, P[RV_DECAY]);
+        tz_param(reverb, P_MORPH, P[RV_MORPH]);
+        tz_param(reverb, P_PREDELAY, P[RV_PRE]);
+        tz_process(reverb, L, R, tL.data(), tR.data(), n);
+        std::copy(tL.begin(), tL.begin() + n, L);
+        std::copy(tR.begin(), tR.begin() + n, R);
+    }
+    rvWas = rv;
+    /* SOLARIUM's effector: the left program on the left, the right on the right; BLEND its share */
+    const int sx = P[SX_SRC] >= 0.5f ? 1 : 0;
+    if (sx) {
+        if (!sxWas) {
+            solFx[0]->clear();
+            solFx[1]->clear();
+        }
+        solFx[0]->select((int)P[SX_L]);
+        solFx[1]->select((int)P[SX_R]);
+        const float m = P[SX_MIX];
+        for (int o = 0; o < n; o += 16) {
+            const int k = std::min(16, n - o);
+            float wl[16], wr[16];
+            solFx[0]->process(L + o, wl, k, P[SX_X], P[SX_Y], P[SX_Z]);
+            solFx[1]->process(R + o, wr, k, P[SX_X], P[SX_Y], P[SX_Z]);
+            for (int i = 0; i < k; i++) {
+                L[o + i] += m * (wl[i] - L[o + i]);
+                R[o + i] += m * (wr[i] - R[o + i]);
+            }
+        }
+    }
+    sxWas = sx;
+    /* MASTER: HEXENKESSEL's compressor, its DJ filter */
+    if (P[MS_SRC] >= 0.5f) {
+        comp.set(P[MS_THR], P[MS_RATIO], (int)P[MS_RESP], P[MS_GAIN], P[MS_BLEND]);
+        for (int i = 0; i < n; i++) {
+            comp.tick(L[i], R[i]);
+            dj.tick(L[i], R[i], P[MS_DJ]);
+        }
+    }
+}
+
+/* -------------------------------------------------------------- the render --- */
+void Engine::render(float *L, float *R, int n)
+{
+    std::fill(L, L + n, 0.0f);
+    std::fill(R, R + n, 0.0f);
+    const int nv = P[G_VOICES] >= 0.5f ? 16 : 8;
+    for (int i = nv; i < MAXV; i++)                  /* (fewer voices: the others let go) */
+        if (V[i].on && V[i].gate) {
+            V[i].gate = false;
+            V[i].fst = V[i].ast = 3;
+        }
+    const float hzL = 0.05f * fexp2(P[L_RATE] * 9.3f);
+    const int shape = (int)P[L_SHAPE];
+    float lfo[CH];
+    for (int o = 0; o < n; o += CH) {
+        const int m = std::min(CH, n - o);
+        /* the wheels (5 ms, no steps) */
+        const float kc = 1.0f - std::exp(-(float)m / (0.005f * sr));
+        bendS += (bendV - bendS) * kc;
+        mwS += (mwV - mwS) * kc;
+        /* the LFO */
+        for (int s = 0; s < m; s++) {
+            float ph = lfoPh + hzL / sr;
+            if (ph >= 1.0f) {
+                ph -= 1.0f;
+                lfoSh = tg::rndF(lfoSeed);
+            }
+            lfoPh = ph;
+            float y;
+            switch (shape) {
+            case 1: y = 2.0f * ph - 1.0f; break;
+            case 2: y = ph < 0.5f ? 1.0f : -1.0f; break;
+            case 3: y = lfoSh; break;
+            case 4: y = std::sin(TWO_PI * ph); break;
+            default: y = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
+            }
+            lfo[s] = y;
+        }
+        lfoOut = lfo[m - 1];
+        float *l = L + o, *r = R + o;
+        for (int i = 0; i < MAXV; i++)
+            if (V[i].on)
+                voiceRender(V[i], l, r, m, lfo);
+        const float vol = P[G_VOLUME] * P[G_VOLUME] * 2.0f;
+        for (int s = 0; s < m; s++) {
+            l[s] *= vol;
+            r[s] *= vol;
+        }
+    }
+    fxRender(L, R, n);
+    for (int s = 0; s < n; s++) {                    /* (a soft ceiling: nothing past 0 dBFS by much) */
+        L[s] = 1.05f * softT(L[s] * (1.0f / 1.05f));
+        R[s] = 1.05f * softT(R[s] * (1.0f / 1.05f));
+    }
+}
+} // namespace fk
