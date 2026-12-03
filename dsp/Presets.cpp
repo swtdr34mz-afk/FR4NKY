@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "Presets.h"
+#include <cstddef>
 #include <initializer_list>
 #include <utility>
 #include <vector>
