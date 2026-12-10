@@ -207,7 +207,7 @@ void spreadLayout()
             continue;
         const bool fx = m >= Panel::M_DS && m <= Panel::M_SX;
         const float W = PLATE[m][0], H = PLATE[m][1];
-        const float x0 = 14.0f, x1 = W - 14.0f, y0 = 50.0f, y1 = H - (fx ? 30.0f : 14.0f);
+        const float x0 = 14.0f, x1 = W - 14.0f, y0 = 46.0f, y1 = H - (fx ? 30.0f : 24.0f);
         float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
         for (auto *d : cs)
             bx0 = jmin(bx0, d->x), bx1 = jmax(bx1, d->x), by0 = jmin(by0, d->y), by1 = jmax(by1, d->y);
@@ -322,7 +322,7 @@ void spreadLayout()
                 if (!b.isEmpty())
                     cx0 = jmin(cx0, b.getX()), cx1 = jmax(cx1, b.getRight()), cy0 = jmin(cy0, b.getY()), cy1 = jmax(cy1, b.getBottom());
             sp.ax += (rx0 + rx1 - cx0 - cx1) * 0.5f;
-            sp.ay += (ry0 + ry1 - cy0 - cy1) * 0.5f;
+            sp.ay += (ry0 + ry1 - cy0 - cy1) * 0.5f - jmin(8.0f, (ry1 - ry0 - (cy1 - cy0)) * 0.3f);   /* (a hair above the middle) */
         }
         for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
             if (GROUPS[gi].mod == m)
@@ -373,7 +373,7 @@ public:
         const float twist = ((float)((h * 37) % 41) / 41.0f - 0.5f) * 0.07f;
         auto body = getLocalBounds().toFloat();
         body = body.withSizeKeepingCentre(body.getWidth() * BODY, body.getWidth() * BODY);
-        const bool photo = dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60, twist);
+        const bool photo = dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60.0f * SPREAD[def.mod].s, twist);   /* (by its size as drawn, before the spread) */
         if (photo) {                                 /* its own years: a little lighter or darker, grime in the skirt's low side */
             Random wr(h * 13 + 7);
             const auto cap = body.reduced(body.getWidth() * 0.08f);
