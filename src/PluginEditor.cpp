@@ -152,10 +152,11 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     /* DRONE */
     {DR_PROG, Panel::M_DR, 160, 66, 28, CK_SEL, "PROGRAM", 240},
     {DR_RUN, Panel::M_DR, 340, 64, 30, CK_BTN, "RUN"},
-    {DR_PITCH, Panel::M_DR, 70, 158, 62, CK_KNOB, "PITCH", 0, true},
-    {DR_TONE, Panel::M_DR, 200, 158, 62, CK_KNOB, "TONE", 0, true},
-    {DR_MOTION, Panel::M_DR, 330, 158, 62, CK_KNOB, "MOTION", 0, true},
-    {DR_LEVEL, Panel::M_DR, 470, 150, 76, CK_KNOB, "LEVEL"},
+    {DR_PITCH, Panel::M_DR, 62, 158, 58, CK_KNOB, "PITCH", 0, true},
+    {DR_TONE, Panel::M_DR, 170, 158, 58, CK_KNOB, "TONE", 0, true},
+    {DR_MOTION, Panel::M_DR, 278, 158, 58, CK_KNOB, "MOTION", 0, true},
+    {DR_CUT, Panel::M_DR, 392, 152, 70, CK_KNOB, "CUTOFF"},
+    {DR_LEVEL, Panel::M_DR, 510, 152, 70, CK_KNOB, "LEVEL"},
     /* TOUCH PLATES */
     {PL_OCT, Panel::M_PL, 790, 52, 26, CK_SEL, "OCTAVE", 90},
     {PL_WAVE_A, Panel::M_PL, 870, 66, 46, CK_KNOB, "WAVE A"},

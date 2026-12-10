@@ -172,6 +172,7 @@ const ParamInfo P[NP] = {
     {"pl_rel", "Plates Release", 0, 1, 0.45f, K_KNOB, nullptr},
     {"pl_level", "Plates Level", 0, 1, 0.7f, K_KNOB, nullptr},
     {"fx_order", "FX Order", 0, 719, 0, K_INT, nullptr},
+    {"dr_cut", "Drone Cutoff", 0, 1, 1.0f, K_KNOB, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */

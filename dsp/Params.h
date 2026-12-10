@@ -54,6 +54,7 @@ enum Param {
     DR_SRC, DR_PROG, DR_RUN, DR_PITCH, DR_LEVEL, DR_TONE, DR_MOTION,
     PL_OCT, PL_WAVE_A, PL_WAVE_B, PL_REL, PL_LEVEL,
     FX_ORDER,                         /* the effects' order: a permutation of DIST..SOL FX (MASTER stays last) */
+    DR_CUT,                           /* the drone's low-pass (added last: older projects keep their parameter numbers) */
     NP
 };
 

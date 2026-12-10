@@ -190,6 +190,35 @@ int main()
                 std::snprintf(name, sizeof name, "drone %s: %s", info(DR_SRC).choices[src], droneProgName(src, p));
                 check(name, play(e, 48000.0, 512, 0, 30), 0.003f);
             }
+        /* the drone's cutoff: down low, the highs are gone (the difference signal: far less energy), still finite */
+        {
+            auto hf = [&](float cut) {
+                e.setParam(DR_SRC, (float)DR_DROHNE);
+                e.setParam(DR_PROG, 1);
+                e.setParam(DR_CUT, cut);
+                e.prepare(48000.0, 512);
+                std::vector<float> L(512), R(512);
+                double h = 0.0, prev = 0.0;
+                bool fin = true;
+                for (int b = 0; b < 2 * 48000 / 512; b++) {
+                    e.render(L.data(), R.data(), 512);
+                    for (int i = 0; i < 512; i++) {
+                        fin = fin && std::isfinite(L[(size_t)i]);
+                        if (b > 48000 / 512)            /* (after the glide) */
+                            h += (L[(size_t)i] - prev) * (L[(size_t)i] - prev);
+                        prev = L[(size_t)i];
+                    }
+                }
+                return fin ? h : -1.0;
+            };
+            const double open = hf(1.0f), low = hf(0.25f);
+            Result r;
+            r.finite = open > 0.0 && low >= 0.0 && low < open * 0.2;
+            r.peak = 0.5f;
+            std::printf("drone cutoff: highs open %.4g, at 0.25 %.4g\n", open, low);
+            check("drone cutoff takes the highs away", r);
+            e.setParam(DR_CUT, 1.0f);
+        }
         e.setParam(DR_SRC, 0);
         e.prepare(48000.0, 512);
         e.stage2.platesDown.store(1u | 1u << 7);

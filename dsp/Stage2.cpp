@@ -38,6 +38,9 @@ struct Stage2::Impl {
     int fikhNote = -1;
     float base[512] = {};                /* the loaded program's values (the knobs move round them) */
     float level = 0.0f, levelSm = 0.0f, platesLevel = 0.0f, platesSm = 0.0f;
+    /* the drone's low-pass: two state-variable stages (24 dB), a little resonance for the glassy edge drones like;
+     * the cutoff glides (a slow sweep is the point with a drone), log from 30 Hz to fully open */
+    float cut = 1.0f, cutSm = 1.0f, lp[2][2][2] = {};
     float pitch = 0.0f, tone = 0.5f, motion = 0.5f;
     unsigned platesHeld = 0;
     int platesOct = 3;
@@ -166,6 +169,7 @@ void Stage2::update(const float *P)
     d->tone = P[DR_TONE];
     d->motion = P[DR_MOTION];
     d->level = s == DR_EMPTY ? 0.0f : P[DR_LEVEL] * P[DR_LEVEL];
+    d->cut = P[DR_CUT];
     d->steer();
 
     d->plates.set(sol::VA_WAVE, P[PL_WAVE_A]);
@@ -237,10 +241,39 @@ void Stage2::render(float *L, float *R, int n)
             else if (x.src == DR_FIKH)
                 x.fikh.render(x.bl.data(), x.br.data(), m), g = GAIN_FIKH;
             const float k = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
+            const float kc = 1.0f - std::exp(-1.0f / (0.12f * (float)x.sr));   /* (the cutoff's glide: ~120 ms) */
+            const float nyq = 0.45f * (float)x.sr;
             for (int s = 0; s < m; s++) {
                 x.levelSm += (target - x.levelSm) * (k / (float)m);
+                x.cutSm += (x.cut - x.cutSm) * kc;
                 const float a = x.levelSm * g;
                 float l = x.bl[(size_t)s] * a, r = x.br[(size_t)s] * a;
+                if (x.cutSm < 0.995f || x.lp[0][0][0] != 0.0f) {
+                    const float hz = std::min(nyq, 30.0f * std::pow(700.0f, x.cutSm));          /* 30 Hz .. 21 kHz */
+                    const float gg = std::tan(3.14159265f * hz / (float)x.sr);
+                    float io[2] = {l, r};
+                    for (int st = 0; st < 2; st++) {
+                        const float kq = st == 0 ? 1.1f : 1.55f;                                 /* (1/Q: a soft bump at the edge) */
+                        const float a1 = 1.0f / (1.0f + gg * (gg + kq)), a2 = gg * a1, a3 = gg * a2;
+                        for (int ch = 0; ch < 2; ch++) {
+                            float *z = x.lp[st][ch];
+                            const float v3 = io[ch] - z[1];
+                            const float v1 = a1 * z[0] + a2 * v3, v2 = z[1] + a2 * z[0] + a3 * v3;
+                            z[0] = 2.0f * v1 - z[0], z[1] = 2.0f * v2 - z[1];
+                            io[ch] = v2;
+                        }
+                    }
+                    if (x.cutSm >= 0.995f) {      /* (fully open again: blend back to the dry signal, the filter rests) */
+                        for (auto &a4 : x.lp)
+                            for (auto &b4 : a4)
+                                b4[0] = b4[1] = 0.0f;
+                    } else
+                        l = io[0], r = io[1];
+                }
+                if (!std::isfinite(l) || !std::isfinite(r))
+                    for (auto &a4 : x.lp)
+                        for (auto &b4 : a4)
+                            b4[0] = b4[1] = 0.0f;
                 if (!std::isfinite(l) || !std::isfinite(r))
                     l = r = 0.0f;
                 L[o + s] += l;
