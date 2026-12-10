@@ -271,6 +271,10 @@ void Engine::prepare(double sampleRate, int maxBlock)
 /* --------------------------------------------------------------- the notes --- */
 void Engine::start(Voice &v, int note, float vel, float det, float pan, float ug, int id)
 {
+    if (P[L2_RETRIG] >= 0.5f) {                      /* (its own LFO 2 starts over with the key) */
+        static const float START2[5] = {0.25f, 0.5f, 0.5f, 0.0f, 0.0f};
+        v.l2ph = START2[std::max(0, std::min(4, (int)P[L2_SHAPE]))];
+    }
     const bool legato = v.on && v.gate;
     v.on = true;
     v.gate = true;
@@ -351,6 +355,11 @@ void Engine::noteOn(int note, float vel)
         return;
     }
     const int id = (int)(++idN & 0x7fffffff);
+    if (P[L_RETRIG] >= 0.5f) {                       /* (the LFO starts over: from its zero, rising) */
+        static const float START[5] = {0.25f, 0.5f, 0.0f, 0.0f, 0.0f};
+        lfoPh = START[std::max(0, std::min(4, (int)P[L_SHAPE]))];
+        lfoSh = tg::rndF(lfoSeed);
+    }
     if (P[G_UNISON] >= 0.5f) {
         const float d = P[G_DETUNE] * P[G_DETUNE] * 0.45f, ug = 0.55f;
         for (int u = 0; u < 4; u++)

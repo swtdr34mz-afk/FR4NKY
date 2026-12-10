@@ -9,7 +9,7 @@ namespace fk
 {
 /* the donors: the plugins a part can come from */
 enum Src { S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL, S_F5, S_AR, NSRC };
-constexpr int NOSC_SRC = 7, NFLT_SRC = 8;
+constexpr int NOSC_SRC = 7, NFLT_SRC = 7;
 int oscSrc(int choice);              /* the OSC slot's choice > its donor */
 int fltSrc(int choice);              /* the FILTER slot's */
 
@@ -55,6 +55,7 @@ enum Param {
     PL_OCT, PL_WAVE_A, PL_WAVE_B, PL_REL, PL_LEVEL,
     FX_ORDER,                         /* the effects' order: a permutation of DIST..SOL FX (MASTER stays last) */
     DR_CUT,                           /* the drone's low-pass (added last: older projects keep their parameter numbers) */
+    L_RETRIG, L2_RETRIG,              /* the LFOs start over with each key */
     NP
 };
 

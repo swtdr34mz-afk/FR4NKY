@@ -13,7 +13,7 @@ namespace
 {
 const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX", "DRO", "FK", "PCB"};
 /* whose knobs: the lab's own parts wear PROBLEM 6's */
-const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
+const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "K37", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
 /* each donor's knob travel (degrees, end to end) */
 const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
 

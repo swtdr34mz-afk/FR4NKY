@@ -81,14 +81,16 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {AE_R, Panel::M_ENV, 536, 118, 50, CK_KNOB, "RELEASE"},
     {A_VEL, Panel::M_ENV, 596, 118, 44, CK_KNOB, "VELO"},
     /* LFO 1 */
-    {L_RATE, Panel::M_LFO, 55, 100, 54, CK_KNOB, "RATE"},
-    {L_SHAPE, Panel::M_LFO, 145, 88, 24, CK_SEL, "SHAPE", 94},
-    {L_PITCH, Panel::M_LFO, 40, 172, 38, CK_KNOB, "PITCH"},
-    {L_FILT, Panel::M_LFO, 100, 172, 38, CK_KNOB, "FILTER"},
-    {L_WAVE, Panel::M_LFO, 160, 172, 38, CK_KNOB, "WAVE"},
+    {L_RATE, Panel::M_LFO, 52, 94, 48, CK_KNOB, "RATE"},
+    {L_SHAPE, Panel::M_LFO, 145, 82, 24, CK_SEL, "SHAPE", 94},
+    {L_RETRIG, Panel::M_LFO, 145, 110, 16, CK_BTN, "RETRIG"},
+    {L_PITCH, Panel::M_LFO, 40, 176, 36, CK_KNOB, "PITCH"},
+    {L_FILT, Panel::M_LFO, 100, 176, 36, CK_KNOB, "FILTER"},
+    {L_WAVE, Panel::M_LFO, 160, 176, 36, CK_KNOB, "WAVE"},
     /* F1VE's MOD */
-    {L2_RATE, Panel::M_MOD, 52, 96, 50, CK_KNOB, "LFO 2 RATE"},
-    {L2_SHAPE, Panel::M_MOD, 52, 172, 22, CK_SEL, "LFO 2", 84},
+    {L2_RATE, Panel::M_MOD, 52, 84, 44, CK_KNOB, "LFO 2 RATE"},
+    {L2_RETRIG, Panel::M_MOD, 52, 134, 20, CK_BTN, "RETRIG"},
+    {L2_SHAPE, Panel::M_MOD, 52, 182, 22, CK_SEL, "", 84},
     {M1_SRC, Panel::M_MOD, 175, 64, 24, CK_SEL, "", 120},
     {M1_DST, Panel::M_MOD, 320, 64, 24, CK_SEL, "", 120},
     {M1_AMT, Panel::M_MOD, 425, 64, 32, CK_KNOB, "", 0, true},
@@ -177,7 +179,7 @@ struct GDef {
 };
 const GDef GROUPS[] = {{Panel::M_ENV, 26, 276, 64, "FILTER ENVELOPE"}, {Panel::M_ENV, 312, 562, 64, "AMP ENVELOPE"},
                        {Panel::M_MOD, 115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT"}, {Panel::M_PM, 30, 250, 176, "DESTINATIONS"},
-                       {Panel::M_LFO, 16, 184, 144, "AMOUNT TO"}};
+                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}};
 float GROUP_Y[sizeof GROUPS / sizeof GROUPS[0]];   /* (where each group's line ended up) */
 /* how a part's layout was spread: x' = ax + (x - bx) * kx (and y), sizes * s */
 struct Spread {

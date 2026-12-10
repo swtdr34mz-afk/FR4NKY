@@ -14,9 +14,9 @@ namespace
 const char *const SRC_NAMES[NSRC] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T",
                                      "SOLARIUM-23A", "F1VE", "ARIA"};
 const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL};
-const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_F5, S_AR};
+const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR};   /* (SCH1T's filter taken out)*/
 const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T", "SOLARIUM-23A"};
-const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T", "F1VE", "ARIA"};
+const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "ARIA"};
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
 const char *const C_DS[] = {"EMPTY", "DRUMFRUIT"};
@@ -42,7 +42,7 @@ const char *const C_VOICES[] = {"8", "16"};
 
 const ParamInfo P[NP] = {
     {"osc_src", "OSC Donor", 0, 6, 6, K_CHOICE, C_OSC},
-    {"flt_src", "FILTER Donor", 0, 7, 0, K_CHOICE, C_FLT},
+    {"flt_src", "FILTER Donor", 0, 6, 0, K_CHOICE, C_FLT},
     {"pm_src", "POLY MOD Slot", 0, 1, 1, K_CHOICE, C_PM},
     {"mod_src", "MOD Slot", 0, 1, 1, K_CHOICE, C_MOD},
     {"ds_src", "DISTORTION Slot", 0, 1, 0, K_CHOICE, C_DS},
@@ -173,6 +173,8 @@ const ParamInfo P[NP] = {
     {"pl_level", "Plates Level", 0, 1, 0.7f, K_KNOB, nullptr},
     {"fx_order", "FX Order", 0, 719, 0, K_INT, nullptr},
     {"dr_cut", "Drone Cutoff", 0, 1, 1.0f, K_KNOB, nullptr},
+    {"l_retrig", "LFO Retrigger", 0, 1, 0, K_SWITCH, nullptr},
+    {"l2_retrig", "LFO 2 Retrigger", 0, 1, 0, K_SWITCH, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */

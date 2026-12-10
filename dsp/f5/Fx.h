@@ -484,32 +484,52 @@ private:
     }
 
     /* Lo-Fi: a tape machine out of calibration */
+    /* LO-FI (FR4NKY's own): an old tape machine. WOW: the tape's wow and flutter. DEPTH: its age - the top worn
+     * away, a head bump in the lows, a little hiss, now and then a soft dropout. DRIVE: the tape pushed - warm,
+     * rounded saturation, the level kept. It ages the sound; it never breaks it. */
     void lofi(float x0, float x1, float &yl, float &yr)
     {
         if (--wowT < 0.0f) {
-            wowT = sr * 0.35f;
+            wowT = sr * (0.25f + 0.4f * (0.5f + 0.5f * rndF(seed)));
             wow = rndF(seed);
         }
-        wowSm += (wow - wowSm) * (1.0f / (0.3f * sr));
-        float amt = sT;
-        float mod = (lfo(ph1, 0.42f) * 0.6f + wowSm * 0.6f) * 0.0045f * amt + lfo(ph2, 7.1f) * 0.0006f * amt;
-        float depth = sM, drive = 1.0f + sF * sF * 7.0f;
-        float bw = 13000.0f - 8500.0f * depth;
-        float k = opK(bw, sr), kh = opK(70.0f + 90.0f * depth, sr);
+        wowSm += (wow - wowSm) * (1.0f / (0.35f * sr));
+        const float amt = sT, age = sM, push = sF;
+        /* wow (slow, a little random) and flutter (fast, small): up to about half a percent of pitch */
+        const float mod = (lfo(ph1, 0.55f) * 0.55f + wowSm * 0.45f) * 0.0055f * amt * amt + lfo(ph2, 8.3f) * 0.0009f * amt;
         md[0].push(x0);
         md[1].push(x1);
-        float base = 0.006f * sr;
-        float azi = depth * 0.00022f * sr;                  /* (the head tilted: the right side's top a little late) */
-        float l = md[0].read(base * (1.0f + mod)), r = md[1].read(base * (1.0f + mod) + azi * (0.6f + 0.4f * lfo(ph3, 0.07f)));
-        for (int c = 0; c < 2; c++) {
-            float y = c ? r : l;
-            y = softT(y * drive) / (0.35f + 0.65f * drive);
-            y = hp[c][0].hp(lp[c][0].lp(lp[c][1].lp(y, k), k), kh);
-            y += (1.2e-4f + 4e-4f * depth) * rndF(seed);    /* hiss */
-            (c ? yr : yl) = y * 1.05f;
+        const float base = 0.008f * sr;
+        const float azi = age * 0.00015f * sr;
+        float l = md[0].read(base * (1.0f + mod)), r = md[1].read(base * (1.0f + mod * 0.97f) + azi);
+        /* dropouts: an old tape's oxide thin in places (only with some age; soft, never silent) */
+        if (--dropT < 0.0f) {
+            dropT = sr * (1.5f + 4.0f * (0.5f + 0.5f * rndF(seed)));
+            dropAim = age > 0.35f && rndF(seed) > 0.2f ? 1.0f - (0.15f + 0.25f * (0.5f + 0.5f * rndF(seed))) * (age - 0.35f) * 1.5f : 1.0f;
         }
+        dropSm += ((dropT > sr * 1.35f ? dropAim : 1.0f) - dropSm) * (1.0f / (0.02f * sr));
+        const float g = 1.0f + push * push * 6.0f;                     /* into the tape */
+        const float k = opK(17000.0f * std::exp2(-age * 1.9f), sr);    /* 17 kHz new .. ~4.5 kHz worn */
+        const float kb = opK(110.0f, sr), kh = opK(28.0f + 40.0f * age, sr);
+        for (int c = 0; c < 2; c++) {
+            float y = (c ? r : l) * dropSm;
+            /* the head bump: a little more of the lows around 100 Hz as it ages */
+            const float lo = lp[c][2].lp(y, kb);
+            y += lo * 0.3f * age - y * 0.08f * age;
+            /* the tape: asymmetric soft saturation, its level matched so DRIVE colours more than it louds */
+            const float u = y * g;
+            y = (std::tanh(u + 0.12f * push) - std::tanh(0.12f * push)) / g * (1.0f + 0.4f * push);
+            /* the worn top: two gentle poles; the lowest rumble cut */
+            y = hp[c][0].hp(lp[c][0].lp(lp[c][1].lp(y, k), k), kh);
+            y += (2.0e-5f + 1.6e-4f * age * age) * rndF(seed);          /* hiss: there, never in front */
+            (c ? yr : yl) = y;
+        }
+        /* a touch of the old machine's crosstalk */
+        const float x = 0.06f * age, ml = yl, mr = yr;
+        yl = ml * (1.0f - x) + mr * x;
+        yr = mr * (1.0f - x) + ml * x;
     }
-    float wowSm = 0.0f;
+    float wowSm = 0.0f, dropT = 0.0f, dropAim = 1.0f, dropSm = 1.0f;
 };
 
 /* ================================================================================ REVERB === */

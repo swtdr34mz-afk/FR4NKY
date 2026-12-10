@@ -1,3 +1,5 @@
+#include <cstring>
+#include <string>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 /* FR4NKY's engine tests, without JUCE: every factory monster at three rates, every oscillator donor with every filter
@@ -178,6 +180,45 @@ int main()
     e.setParam(FX_ORDER, 517);
     check("effects reordered, all on", play(e, 48000.0, 512, 3, 10));
     e.setParam(FX_ORDER, 0);
+    if (std::getenv("FR4NKY_PROBE")) {
+        /* a preset played with keys and the touch plates held: 20 s to a raw file, the loudest jumps listed */
+        int pi = 0;
+        for (int i = 0; i < presetCount(); i++)
+            if (std::string(preset(i).name) == std::getenv("FR4NKY_PROBE"))
+                pi = i;
+        for (int k = 0; k < NP; k++)
+            e.setParam(k, preset(pi).v[k]);
+        if (const char *z = std::getenv("FR4NKY_SET")) {   /* "index=value,index=value" */
+            for (const char *q = z; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr) {
+                int k; float v;
+                if (std::sscanf(q, "%d=%f", &k, &v) == 2)
+                    e.setParam(k, v);
+            }
+        }
+        e.prepare(48000.0, 512);
+        for (int n : {48, 55, 60, 64})
+            e.noteOn(n, 0.8f);
+        if (!std::getenv("FR4NKY_NOPLATES"))
+            e.stage2.platesDown.store(1u | 1u << 4);
+        if (std::getenv("FR4NKY_ONLYPLATES"))
+            for (int n : {48, 55, 60, 64})
+                e.noteOff(n);
+        std::vector<float> L(512), R(512);
+        FILE *f = std::fopen("/tmp/probe.raw", "wb");
+        float prev = 0.0f;
+        for (int b = 0; b < 20 * 48000 / 512; b++) {
+            e.render(L.data(), R.data(), 512);
+            std::fwrite(L.data(), 4, 512, f);
+            for (int i = 0; i < 512; i++) {
+                const float dlt = std::fabs(L[(size_t)i] - prev);
+                prev = L[(size_t)i];
+                if (dlt > 0.08f)
+                    std::printf("jump %.3f at %.3f s\n", dlt, (b * 512 + i) / 48000.0);
+            }
+        }
+        std::fclose(f);
+        return 0;
+    }
     /* stage 2: every drone program of every donor sounds by itself (no key), stays finite and below 0 dBFS;
        the touch plates play SOLARIUM's VCOs */
     {
