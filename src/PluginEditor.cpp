@@ -1122,6 +1122,92 @@ private:
 };
 
 /* the lab's meter: a moving-coil dial, its needle on the output */
+/* the grille in the header: the light behind its ribs glows with what is played (embers that fade slowly), and
+ * breathes faintly when nothing is */
+class Grille : public Component, public Panel::Live
+{
+public:
+    explicit Grille(Panel &p) : pn(p) { setInterceptsMouseClicks(false, false); }
+    void paint(Graphics &g) override
+    {
+        build();
+        const float heat = jlimit(0.0f, 1.0f, glow);
+        const auto r = getLocalBounds().toFloat();
+        /* the bloom over the grille, then the light through the slots: deep red, white-hot orange when loud */
+        g.setGradientFill(ColourGradient(Colour(0xffff3a10).withAlpha(0.16f * heat), r.getCentreX(), r.getCentreY(),
+                                         Colours::transparentBlack, r.getX(), r.getCentreY(), true));
+        g.fillRect(r);
+        g.setColour(Colours::black.withAlpha(jlimit(0.0f, 1.0f, heat)));    /* (an image takes the colour's alpha) */
+        g.drawImage(red, r, RectanglePlacement::stretchToFit);
+        g.setColour(Colours::black.withAlpha(jlimit(0.0f, 1.0f, heat * heat)));
+        g.drawImage(hot, r, RectanglePlacement::stretchToFit);
+    }
+    void poll() override
+    {
+        const float lv = jlimit(0.0f, 1.0f, std::sqrt(pn.proc.outLevel.load()) * 1.3f);
+        phase += 0.035f;                                 /* (about 6 s a breath at 30 frames a second) */
+        const float idle = 0.05f + 0.12f * (0.5f + 0.5f * std::sin(phase));
+        const float want = jmax(idle, lv);
+        glow += (want - glow) * (want > glow ? 0.45f : 0.06f);   /* fires up at once, cools slowly */
+        if (std::abs(glow - painted) > 0.004f) {
+            painted = glow;
+            repaint();
+        }
+    }
+
+private:
+    void build()
+    {
+        const int s = 2, w = getWidth() * s, h = getHeight() * s;
+        if (red.isValid() && red.getWidth() == w)
+            return;
+        /* where the light comes through: the picture's slots (dark between the ribs, or red already) */
+        auto src = dart::skin(-1, getBounds().toFloat().translated(-12.0f, -8.0f), w, h);   /* (the header's picture starts at 12, 8) */
+        std::vector<float> m((size_t)(w * h)), t((size_t)(w * h));
+        {
+            Image::BitmapData sb(src, Image::BitmapData::readOnly);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    auto c = sb.getPixelColour(x, y);
+                    const float R = c.getFloatRed(), G = c.getFloatGreen(), B = c.getFloatBlue();
+                    /* lit already: strongly red and bright (rust on the ribs is darker and browner); or the dark inside */
+                    const float redness = R > 0.42f ? jlimit(0.0f, 1.0f, ((R - jmax(G, B)) / R - 0.55f) * 4.0f) : 0.0f;
+                    const float dark = jlimit(0.0f, 1.0f, (0.13f - (R + G + B) / 3.0f) * 10.0f);
+                    m[(size_t)(y * w + x)] = jmax(redness, dark);
+                }
+        }
+        /* softened (light spills a little over the ribs' edges): two box passes each way */
+        for (int pass = 0; pass < 2; pass++) {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    float a = 0;
+                    for (int k = -2; k <= 2; k++)
+                        a += m[(size_t)(y * w + jlimit(0, w - 1, x + k))];
+                    t[(size_t)(y * w + x)] = a / 5.0f;
+                }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) {
+                    float a = 0;
+                    for (int k = -2; k <= 2; k++)
+                        a += t[(size_t)(jlimit(0, h - 1, y + k) * w + x)];
+                    m[(size_t)(y * w + x)] = a / 5.0f;
+                }
+        }
+        red = Image(Image::ARGB, w, h, true);
+        hot = Image(Image::ARGB, w, h, true);
+        Image::BitmapData rb(red, Image::BitmapData::writeOnly), hb(hot, Image::BitmapData::writeOnly);
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                const float v = m[(size_t)(y * w + x)], core = v * v * v;   /* the middle of a slot hottest */
+                rb.setPixelColour(x, y, Colour::fromFloatRGBA(0.9f, 0.12f + 0.2f * core, 0.03f, v * 0.85f));
+                hb.setPixelColour(x, y, Colour::fromFloatRGBA(1.0f, 0.62f + 0.3f * core, 0.25f + 0.4f * core, core * 0.9f));
+            }
+    }
+    Panel &pn;
+    Image red, hot;
+    float glow = 0.1f, painted = -1.0f, phase = 0.0f;
+};
+
 class Gauge : public Component, public Panel::Live
 {
 public:
@@ -1307,6 +1393,11 @@ void Fr4nkyPanel::layoutControls()
     live.push_back(gauge.get());
     addAndMakeVisible(*gauge);
     owned.push_back(std::move(gauge));
+    auto grille = std::make_unique<Grille>(*this);
+    grille->setBounds(1282, 12, 316, 60);
+    live.push_back(grille.get());
+    addAndMakeVisible(*grille);
+    owned.push_back(std::move(grille));
     auto bar = std::make_unique<PresetBar>(*this);
     bar->setBounds(650, 20, 480, 44);
     live.push_back(bar.get());
@@ -1706,7 +1797,7 @@ const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
     if (m == -2)                                     /* the lab's look: cut from the reference picture of the panel */
         return materials[key] = dart::skin(-2, {}, pw, ph);
     if (m == -1)
-        return materials[key] = dart::skin(-1, {}, roundToInt((float)W * s), roundToInt(84.0f * s));
+        return materials[key] = dart::skin(-1, {}, roundToInt(((float)W - 24.0f) * s), roundToInt(68.0f * s));
     {
         /* a part: its own piece of the picture; the parts the picture shows empty borrow a neighbour's plate, an
          * empty slot the picture's own empty ones (cables hanging out), each cut to its size */
@@ -1873,7 +1964,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     bgScale = sc;
     g.drawImage(materialOf(-2, dart::PCB, sc, 1.2f), face, RectanglePlacement::stretchToFit);
     /* the header: the picture's own (name, presets' bezel, the meter, the grille) */
-    g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), Rectangle<float>(0, 0, (float)W, 84.0f), RectanglePlacement::stretchToFit);
+    g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), Rectangle<float>(12.0f, 8.0f, (float)W - 24.0f, 68.0f), RectanglePlacement::stretchToFit);
     /* the voices' lamps beside the presets, the header's right: the lab's own small print */
     g.setFont(rvui::font(Face::label, 11.0f));
     g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
