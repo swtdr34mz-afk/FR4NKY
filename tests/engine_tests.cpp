@@ -208,7 +208,7 @@ int main()
         float prev = 0.0f;
         for (int b = 0; b < 20 * 48000 / 512; b++) {
             e.render(L.data(), R.data(), 512);
-            std::fwrite(L.data(), 4, 512, f);
+            for (int i = 0; i < 512; i++) { std::fwrite(&L[(size_t)i], 4, 1, f); std::fwrite(&R[(size_t)i], 4, 1, f); }
             for (int i = 0; i < 512; i++) {
                 const float dlt = std::fabs(L[(size_t)i] - prev);
                 prev = L[(size_t)i];

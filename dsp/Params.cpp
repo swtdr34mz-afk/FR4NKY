@@ -20,7 +20,7 @@ const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73",
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
 const char *const C_DS[] = {"EMPTY", "DRUMFRUIT"};
-const char *const C_CH[] = {"EMPTY", "PIPAPO"};
+const char *const C_CH[] = {"EMPTY", "PIPAPO", "PROBLEM 6", "F1VE"};
 const char *const C_LF[] = {"EMPTY", "F1VE"};
 const char *const C_DL[] = {"EMPTY", "ARIA"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE"};
@@ -46,7 +46,7 @@ const ParamInfo P[NP] = {
     {"pm_src", "POLY MOD Slot", 0, 1, 1, K_CHOICE, C_PM},
     {"mod_src", "MOD Slot", 0, 1, 1, K_CHOICE, C_MOD},
     {"ds_src", "DISTORTION Slot", 0, 1, 0, K_CHOICE, C_DS},
-    {"ch_src", "CHORUS Slot", 0, 1, 1, K_CHOICE, C_CH},
+    {"ch_src", "CHORUS Slot", 0, 3, 1, K_CHOICE, C_CH},
     {"lf_src", "LO-FI Slot", 0, 1, 0, K_CHOICE, C_LF},
     {"dl_src", "DELAY Slot", 0, 1, 1, K_CHOICE, C_DL},
     {"rv_src", "REVERB Slot", 0, 3, 3, K_CHOICE, C_RV},

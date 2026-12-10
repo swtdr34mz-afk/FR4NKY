@@ -168,6 +168,21 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
 
+/* whether the part's donor has this control (the others are hidden, names and all) */
+static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
+{
+    const int fsrc = fltSrc((int)proc.value(FLT_SRC));
+    if (d.param == F_POST)
+        return fsrc == S_PP;
+    if (d.param == F_SPREAD)
+        return fsrc == S_AR;
+    if (d.param == RV_ERA)
+        return (int)proc.value(RV_SRC) == 3;
+    if (d.param == CH_TYPE || d.param == CH_MODE || d.param == CH_FB)   /* (PIPAPO's own; the others: rate, depth, level) */
+        return (int)proc.value(CH_SRC) == 1;
+    return true;
+}
+
 /* each part's plate (w, h) */
 const float PLATE[Panel::NMODULE][2] = {{620, 340}, {280, 340}, {680, 340}, {640, 210}, {210, 210}, {470, 210}, {250, 210}, {140, 266},
                                         {240, 266}, {170, 266}, {260, 266}, {240, 266}, {250, 266}, {240, 266}, {600, 222}, {990, 222}};
@@ -1104,7 +1119,7 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         s.accent = Colour(0xff4fc3ff);
         return s;
     }
-    case M_CH: return donor(S_PP);
+    case M_CH: { const int c = (int)proc.value(CH_SRC); return donor(c == 2 ? S_P6 : c == 3 ? S_F5 : S_PP); }
     case M_DL: return donor(S_AR);
     case M_SX: {
         auto s = donor(S_SOL);
@@ -1690,14 +1705,8 @@ void Fr4nkyPanel::timerCallback()
             else if (auto *r = dynamic_cast<Readout *>(c.get())) d = &r->def;
             if (d == nullptr)
                 continue;
-            bool vis = !isEmpty(d->mod);
-            if (d->param == F_POST)
-                vis = vis && fsrc == S_PP;
-            if (d->param == F_SPREAD)
-                vis = vis && fsrc == S_AR;
-            if (d->param == RV_ERA)
-                vis = vis && (int)proc.value(RV_SRC) == 3;
-            c->setVisible(vis);
+            juce::ignoreUnused(fsrc);
+            c->setVisible(!isEmpty(d->mod) && donorHas(proc, *d));
             c->setBounds(boundsOf(*this, *d).toNearestInt());   /* (the effects may have moved) */
             c->repaint();
         }
@@ -2201,7 +2210,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     g.setColour(st.legend);
     for (int i = 0; i < NCTRL; i++) {
         const auto &d = CTRL[i];
-        if (d.mod != m)
+        if (d.mod != m || !donorHas(proc, d))
             continue;
         auto lb = labelOf(*this, d);
         if (lb.isEmpty() || d.kind == CK_READ)

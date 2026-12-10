@@ -19,6 +19,7 @@
  * The bits that make each donor sound as it does are the donors' own code (dsp/tg, dsp/pk, dsp/hy, dsp/tz and the
  * filters ported line by line into Engine.cpp). All calls from the audio thread. */
 #pragma once
+#include "HqHall.h"
 #include "Params.h"
 #include "tg/Dsp.h"
 #include "hy/Dsp.h"
@@ -102,7 +103,16 @@ private:
     float lfoPh = 0.0f, lfoSh = 0.0f, lfoOut = 0.0f;
     int lastNote = -1;
     std::unique_ptr<pk::Fx> chorus, hall;
-    std::unique_ptr<f5::Effect> lofi;
+    HqHall hqHall;                               /* (PIPAPO's hall, made anew) */
+    std::unique_ptr<f5::Effect> lofi, chorusF5;
+    /* PROBLEM 6's chorus (its FX A): two bucket brigades swept by one triangle a quarter apart, their highs dulled,
+     * crossed into the other side */
+    struct P6Chorus {
+        std::vector<float> l, r;
+        unsigned w = 0;
+        float ph = 0.0f, lpl = 0.0f, lpr = 0.0f;
+        void clear() { std::fill(l.begin(), l.end(), 0.0f), std::fill(r.begin(), r.end(), 0.0f), w = 0, lpl = lpr = 0.0f; }
+    } chP6;
     std::unique_ptr<f5::Plate> plate;
     std::unique_ptr<sol::EffectSlot> solFx[2];
 public:

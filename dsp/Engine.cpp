@@ -242,13 +242,19 @@ void Engine::prepare(double sampleRate, int maxBlock)
         chorus = std::make_unique<pk::Fx>();
         hall = std::make_unique<pk::Fx>();
         lofi = std::make_unique<f5::Effect>();
+        chorusF5 = std::make_unique<f5::Effect>();
         plate = std::make_unique<f5::Plate>();
         solFx[0] = std::make_unique<sol::EffectSlot>();
         solFx[1] = std::make_unique<sol::EffectSlot>();
     }
     chorus->prepare(sr);
     hall->prepare(sr);
+    hqHall.prepare(sr);
     lofi->prepare(sr);
+    chorusF5->prepare(sr);
+    chP6.l.assign(8192, 0.0f);
+    chP6.r.assign(8192, 0.0f);
+    chP6.clear();
     plate->prepare(sr);
     solFx[0]->prepare(sr, 0x2342u);
     solFx[1]->prepare(sr, 0x2342u + 77u);
@@ -432,7 +438,10 @@ void Engine::panic()
     if (chorus) {
         chorus->clear();
         hall->clear();
+        hqHall.clear();
         lofi->clear();
+        chorusF5->clear();
+        chP6.clear();
         plate->clear();
         solFx[0]->clear();
         solFx[1]->clear();
@@ -1133,9 +1142,53 @@ void Engine::fxRender(float *L, float *R, int n)
         }
         case 1: {
             /* CHORUS */
-            const int ch = P[CH_SRC] >= 0.5f ? 1 : 0;
-            if (ch) {
-                if (!chWas)
+            const int ch = (int)std::lround(P[CH_SRC]);
+            if (ch == 2) {                               /* PROBLEM 6's */
+                if (chWas != 2)
+                    chP6.clear();
+                auto &c = chP6;
+                const float hz = 0.08f * fexp2(P[CH_RATE] * 6.0f), depth = P[CH_DEPTH], mix = P[CH_MIX];
+                const float k = 1.0f - std::exp(-2.0f * 3.14159265f * 7000.0f / sr);
+                const unsigned M = 8191u;
+                auto rd = [&](const std::vector<float> &b, float d) {
+                    const float pos = (float)c.w - d;
+                    const int i0 = (int)std::floor(pos);
+                    const float fr = pos - (float)i0;
+                    return b[(unsigned)i0 & M] * (1.0f - fr) + b[(unsigned)(i0 + 1) & M] * fr;
+                };
+                for (int i = 0; i < n; i++) {
+                    float tl = c.ph, tr = c.ph + 0.25f;
+                    if (tr >= 1.0f)
+                        tr -= 1.0f;
+                    tl = 1.0f - 4.0f * std::fabs(tl - 0.5f);
+                    tr = 1.0f - 4.0f * std::fabs(tr - 0.5f);
+                    c.l[c.w & M] = L[i];
+                    c.r[c.w & M] = R[i];
+                    const float wl = rd(c.l, (0.0065f + 0.0042f * depth * tl) * sr), wr = rd(c.r, (0.0065f + 0.0042f * depth * tr) * sr);
+                    c.w++;
+                    c.lpl += (wl - c.lpl) * k;
+                    c.lpr += (wr - c.lpr) * k;
+                    const float l = L[i], r = R[i];
+                    L[i] = l * (1.0f - 0.35f * mix) + c.lpr * mix * 0.85f;   /* crossed: wider */
+                    R[i] = r * (1.0f - 0.35f * mix) + c.lpl * mix * 0.85f;
+                    c.ph += hz / sr;
+                    if (c.ph >= 1.0f)
+                        c.ph -= 1.0f;
+                }
+            } else if (ch == 3) {                        /* F1VE's (its effect 1 as a chorus), blended by LEVEL */
+                if (chWas != 3)
+                    chorusF5->clear();
+                std::copy(L, L + n, tL.begin());
+                std::copy(R, R + n, tR.begin());
+                chorusF5->set(true, f5::FX_CHORUS, P[CH_RATE] * 127.0f, P[CH_DEPTH] * 127.0f, 0.62f * 127.0f, false, 120.0f, 0.0f);
+                chorusF5->process(tL.data(), tR.data(), n);
+                const float m = P[CH_MIX];
+                for (int i = 0; i < n; i++) {
+                    L[i] += (tL[(size_t)i] - L[i]) * m;
+                    R[i] += (tR[(size_t)i] - R[i]) * m;
+                }
+            } else if (ch == 1) {
+                if (chWas != 1)
                     chorus->clear();
                 pk::FxSet s;
                 s.dist = 0.0f;
@@ -1189,21 +1242,18 @@ void Engine::fxRender(float *L, float *R, int n)
             const int rv = (int)P[RV_SRC];
             if (rv != rvWas) {
                 hall->clear();
+        hqHall.clear();
                 plate->clear();
                 tz_reset(reverb);
                 rvEra = -1;
             }
-            if (rv == 1) {                                   /* PIPAPO's hall: its 8-line network */
-                pk::FxSet s;
-                s.chLevel = 0.0f;
-                s.dlLevel = 0.0f;
-                s.rvLevel = P[RV_MIX] * 1.2f;
-                s.rvTime = P[RV_DECAY];
-                s.rvSize = 0.3f + 0.7f * P[RV_MORPH];
-                s.rvPre = P[RV_PRE];
-                s.route = pk::FR_PARALLEL;
-                hall->set(s);
-                hall->process(L, R, n);
+            if (rv == 1) {                                   /* PIPAPO's hall, made anew: a smooth modulated 8-line hall */
+                hqHall.process(L, R, tL.data(), tR.data(), n, P[RV_MORPH], P[RV_DECAY], P[RV_PRE]);
+                const float m = P[RV_MIX] * 1.1f;
+                for (int i = 0; i < n; i++) {
+                    L[i] += m * tL[(size_t)i];
+                    R[i] += m * tR[(size_t)i];
+                }
             } else if (rv == 2) {                            /* F1VE's plate (Dattorro's) */
                 plate->set(true, P[RV_MIX] * 127.0f, (1.0f - P[RV_MORPH]) * 127.0f, P[RV_PRE] * 127.0f, P[RV_DECAY] * 127.0f, 0.0f);
                 plate->process(L, R, n);
