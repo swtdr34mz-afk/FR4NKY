@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginEditor.h"
 #include "WindowSize.h"
+#include "ui/DonorArt.h"
 
 using namespace juce;
 using namespace fk;
@@ -175,6 +176,7 @@ class Knob : public Component, public Panel::Live
 {
 public:
     Knob(Panel &p, const CDef &d) : pn(p), def(d) { setRepaintsOnMouseActivity(false); }
+    static constexpr float BODY = 0.9f;   /* the donor knob's picture (its shadow in it) over the component */
     static Rectangle<float> capOf(Rectangle<float> r)
     {
         float s = jmin(r.getWidth(), r.getHeight()) * 0.8f;
@@ -182,8 +184,14 @@ public:
     }
     void paint(Graphics &g) override
     {
-        rvart::knobPointer(g, capOf(getLocalBounds().toFloat()), jlimit(0.0f, 1.0f, shown), 2.4f / MathConstants<float>::pi,
-                           pn.styleOf(def.mod).knob, 1 + getX() * 7 + getY() * 131);
+        const auto st = pn.styleOf(def.mod);
+        const int h = getX() * 7 + getY() * 131;
+        const float twist = ((float)((h * 37) % 41) / 41.0f - 0.5f) * 0.07f;
+        auto body = getLocalBounds().toFloat();
+        body = body.withSizeKeepingCentre(body.getWidth() * BODY, body.getWidth() * BODY);
+        if (!dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60, twist))
+            rvart::knobPointer(g, capOf(getLocalBounds().toFloat()), jlimit(0.0f, 1.0f, shown), 2.4f / MathConstants<float>::pi,
+                               st.knob, 1 + h);
     }
     void poll() override
     {
@@ -621,9 +629,28 @@ juce::Rectangle<float> Fr4nkyPanel::plateOf(int m) const
 /* each donor's paint, legends, glass and knobs (from their own panels) */
 Fr4nkyPanel::Style Fr4nkyPanel::styleOf(int m) const
 {
+    auto st = styleRaw(m);
+    /* the print: dark on a pale part, pale on a dark one */
+    {
+        /* whichever print reads better on the part (WCAG contrast against its worn surface) */
+        auto lum = [](Colour c) {
+            auto ch = [](float v) { return v <= 0.03928f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); };
+            return 0.2126f * ch(c.getFloatRed()) + 0.7152f * ch(c.getFloatGreen()) + 0.0722f * ch(c.getFloatBlue());
+        };
+        const Colour dark(0xff15140f), light(0xffe8e8e2);
+        const float L = lum(dart::meanColour(st.art).withMultipliedBrightness(0.85f));
+        const float cDark = (L + 0.05f) / (lum(dark) + 0.05f), cLight = (lum(light) + 0.05f) / (L + 0.05f);
+        st.legend = cDark > cLight ? dark : light;
+    }
+    return st;
+}
+
+Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
+{
     auto mk = [](uint32_t top, uint32_t bottom, uint32_t legend, uint32_t accent, uint32_t glass, rvart::Tone k, int mat,
-                 const char *donor) {
+                 const char *donor, int art = dart::LAB) {
         Style s;
+        s.art = art;
         s.top = Colour(top);
         s.bottom = Colour(bottom);
         s.legend = Colour(legend);
@@ -639,15 +666,15 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleOf(int m) const
     const uint32_t steelT = 0xff303337, steelB = 0xff222427, legend = 0xffe6e6e1, glass = 0xff07090b;
     auto donor = [&](int src) {
         switch (src) {
-        case S_P6: return mk(steelT, steelB, legend, 0xffff7a2a, glass, rvart::BLACK, 1, "PROBLEM 6");
-        case S_TG: return mk(steelT, steelB, legend, 0xffffa526, glass, rvart::BLACK, 1, "TREEGONE");
-        case S_PP: return mk(steelT, steelB, legend, 0xff4fc3ff, glass, rvart::BLACK, 1, "PIPAPO");
-        case S_K37: return mk(steelT, steelB, legend, 0xffffb54a, glass, rvart::BLACK, 1, "KONSEQUENT 73");
-        case S_DU: return mk(steelT, steelB, legend, 0xff5fffe6, glass, rvart::BLACK, 1, "DURST");
-        case S_SC: return mk(steelT, steelB, legend, 0xff59a8ff, glass, rvart::BLACK, 1, "SCH1T");
-        case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A");
-        case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE");
-        default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "ARIA");
+        case S_P6: return mk(steelT, steelB, legend, 0xffff7a2a, glass, rvart::BLACK, 1, "PROBLEM 6", dart::P6);
+        case S_TG: return mk(steelT, steelB, legend, 0xffffa526, glass, rvart::BLACK, 1, "TREEGONE", dart::TG);
+        case S_PP: return mk(steelT, steelB, legend, 0xff4fc3ff, glass, rvart::BLACK, 1, "PIPAPO", dart::PP);
+        case S_K37: return mk(steelT, steelB, legend, 0xffffb54a, glass, rvart::BLACK, 1, "KONSEQUENT 73", dart::K37);
+        case S_DU: return mk(steelT, steelB, legend, 0xff5fffe6, glass, rvart::BLACK, 1, "DURST", dart::DU);
+        case S_SC: return mk(steelT, steelB, legend, 0xff59a8ff, glass, rvart::BLACK, 1, "SCH1T", dart::SC);
+        case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A", dart::SOL);
+        case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE", dart::F5);
+        default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "CRUISE", dart::AR);
         }
     };
     auto lab = mk(steelT, steelB, legend, 0xff9dff6a, glass, rvart::BLACK, 1, "FR4NKY LAB");
@@ -657,19 +684,27 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleOf(int m) const
     case M_FLT: return donor(fltSrc((int)proc.value(FLT_SRC)));
     case M_PM: return donor(S_P6);
     case M_MOD: return donor(S_F5);
-    case M_LF: return donor(S_PP).withDonor("F1VE", 0xff4fc3ff);
+    case M_LF: {
+        auto s = donor(S_F5);
+        s.accent = Colour(0xff4fc3ff);
+        return s;
+    }
     case M_CH: return donor(S_PP);
     case M_DL: return donor(S_AR);
-    case M_SX: return donor(S_SOL);
-    case M_DS: return mk(0xff4a4c50, 0xff393b3f, legend, 0xffff8a1f, glass, rvart::BLACK, 1, "DRUMFRUIT");
-    case M_MS: return mk(steelT, steelB, legend, 0xff4fb0ff, glass, rvart::BLACK, 1, "HEXENKESSEL");
+    case M_SX: {
+        auto s = donor(S_SOL);
+        s.art = dart::SOX;
+        return s;
+    }
+    case M_DS: return mk(0xff4a4c50, 0xff393b3f, legend, 0xffff8a1f, glass, rvart::BLACK, 1, "DRUMFRUIT", dart::DF);
+    case M_MS: return mk(steelT, steelB, legend, 0xff4fb0ff, glass, rvart::BLACK, 1, "HEXENKESSEL", dart::HK);
     case M_RV: {
         int rv = (int)proc.value(RV_SRC);
         if (rv == 1)
             return donor(S_PP);
         if (rv == 2)
             return donor(S_F5);
-        auto t = mk(steelT, steelB, legend, 0xff6fa8ff, glass, rvart::BLACK, 1, "TIMEZONE");
+        auto t = mk(steelT, steelB, legend, 0xff6fa8ff, glass, rvart::BLACK, 1, "TIMEZONE", dart::TZ);
         t.glow = false;
         return t;
     }
@@ -1298,6 +1333,19 @@ void cobweb(Graphics &g, Point<float> corner, float size, float a0, float a1, in
 }
 } // namespace
 
+const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
+{
+    const float s = jlimit(0.5f, 6.0f, sc);
+    auto key = String(m) + ":" + String(art) + ":" + String(s, 2);
+    auto it = materials.find(key);
+    if (it != materials.end())
+        return it->second;
+    if (materials.size() > 48)
+        materials.clear();
+    auto r = m >= 0 ? moduleRect(m) : (m == -1 ? Rectangle<float>(12, 8, (float)W - 24.0f, 68) : Rectangle<float>(0, 0, (float)W, (float)H));
+    return materials[key] = dart::material(art, r, {0, 0, (float)W, (float)H}, s, 31 + m * 7 + art * 101, wear);
+}
+
 void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
 {
     juce::ignoreUnused(sc);
@@ -1335,37 +1383,12 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         g.drawText("click the plate to fit a part", r.withTrimmedTop(64.0f).withHeight(18.0f).translated(0, r.getHeight() * 0.28f),
                    Justification::centred);
     } else {
-        g.setGradientFill(ColourGradient(st.top, r.getX(), r.getY(), st.bottom, r.getX() + r.getWidth() * 0.3f, r.getBottom(), false));
-        g.fillRoundedRectangle(r, 6.0f);
-        /* its material */
+        /* its material: the donor panel's own surface, lit by the lab's lamp, its years at the edges */
         Graphics::ScopedSaveState ss(g);
         Path clip;
         clip.addRoundedRectangle(r, 6.0f);
         g.reduceClipRegion(clip);
-        if (st.material == 1) {                      /* brushed: fine horizontal lines, each its own */
-            for (float y = r.getY(); y < r.getBottom(); y += 1.5f) {
-                g.setColour((rnd.nextBool() ? Colours::white : Colours::black).withAlpha(0.012f + 0.02f * rnd.nextFloat()));
-                g.drawHorizontalLine((int)y, r.getX(), r.getRight());
-            }
-        } else if (st.material == 2) {               /* enamel: a faint orange peel */
-            for (int i = 0; i < (int)(r.getWidth() * r.getHeight() / 90.0f); i++) {
-                float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight();
-                g.setColour((rnd.nextBool() ? Colours::white : Colour(0xff6b5a3a)).withAlpha(0.05f * rnd.nextFloat()));
-                g.fillEllipse(x, y, 2.2f, 2.2f);
-            }
-        } else {                                     /* paint: a fine stipple */
-            for (int i = 0; i < (int)(r.getWidth() * r.getHeight() / 60.0f); i++) {
-                float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight();
-                g.setColour((rnd.nextBool() ? Colours::white : Colours::black).withAlpha(0.03f * rnd.nextFloat()));
-                g.fillRect(x, y, 1.0f, 1.0f);
-            }
-        }
-        if (st.material == 3) {                      /* wood: a walnut cheek on its left, as the donor's case */
-            auto wood = r.withWidth(16.0f);
-            rvui::drawWood(g, wood, m * 13 + 5);
-            g.setColour(Colours::black.withAlpha(0.45f));
-            g.drawVerticalLine((int)wood.getRight(), wood.getY(), wood.getBottom());
-        }
+        g.drawImage(materialOf(m, st.art, sc), r, RectanglePlacement::stretchToFit);
         /* its donor's colour: a soft glow along its two edges, as from a strip of light behind the plate */
         if (st.glow) {
             for (int side = 0; side < 2; side++) {
@@ -1389,6 +1412,13 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     }
     g.setColour(Colours::black.withAlpha(0.7f));
     g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.2f);
+    if (!empty) {                                    /* the plate's pressed lip: lit above, shaded below */
+        auto lip = r.reduced(3.5f);
+        g.setColour(Colours::black.withAlpha(0.45f));
+        g.drawRoundedRectangle(lip.translated(0.8f, 0.9f), 4.5f, 1.1f);
+        g.setColour(Colours::white.withAlpha(0.09f));
+        g.drawRoundedRectangle(lip, 4.5f, 0.9f);
+    }
     /* its title (the zoom's click) */
     const float left = 12.0f;
     auto title = Rectangle<float>(r.getX() + left, r.getY() + 7.0f, rvui::textWidth(rvui::font(Face::title, 17.0f), moduleTitle(m)) + 6.0f, 22.0f);
@@ -1473,30 +1503,22 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
 void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
 {
     const auto face = Rectangle<float>(0, 0, (float)W, (float)H);
-    /* the chassis: gunmetal, bead-blasted, bolted */
-    g.setGradientFill(ColourGradient(Colour(0xff2b2f33), 0, 0, Colour(0xff1a1c1f), 0, (float)H, false));
+    /* the chassis: gunmetal, decades in the lab */
+    g.drawImage(materialOf(-2, dart::LAB, sc, 1.35f), face, RectanglePlacement::stretchToFit);
+    g.setColour(Colours::black.withAlpha(0.35f));
     g.fillRect(face);
-    {
-        Random rnd(77);
-        for (int i = 0; i < W * H / 40; i++) {
-            g.setColour((rnd.nextBool() ? Colours::white : Colours::black).withAlpha(0.025f * rnd.nextFloat()));
-            g.fillRect(rnd.nextFloat() * W, rnd.nextFloat() * H, 1.0f, 1.0f);
-        }
-    }
     /* the header: one steel plate over the whole width, the name stamped big and polished, the presets in the
      * middle, a cooling grille at the right */
     {
         auto hp = Rectangle<float>(12, 8, (float)W - 24.0f, 68);
         g.setColour(Colours::black.withAlpha(0.55f));
         g.fillRoundedRectangle(hp.translated(1.5f, 3.0f), 6.0f);
-        g.setGradientFill(ColourGradient(Colour(0xff34373b), 0, hp.getY(), Colour(0xff1f2124), 0, hp.getBottom(), false));
-        g.fillRoundedRectangle(hp, 6.0f);
         {
-            Random rnd(9);
-            for (float y = hp.getY(); y < hp.getBottom(); y += 1.5f) {
-                g.setColour((rnd.nextBool() ? Colours::white : Colours::black).withAlpha(0.012f + 0.02f * rnd.nextFloat()));
-                g.drawHorizontalLine((int)y, hp.getX() + 4.0f, hp.getRight() - 4.0f);
-            }
+            Graphics::ScopedSaveState ss(g);
+            Path clip;
+            clip.addRoundedRectangle(hp, 6.0f);
+            g.reduceClipRegion(clip);
+            g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), hp, RectanglePlacement::stretchToFit);
         }
         g.setColour(Colours::white.withAlpha(0.08f));
         g.drawHorizontalLine((int)hp.getY() + 1, hp.getX() + 6.0f, hp.getRight() - 6.0f);
@@ -1642,7 +1664,9 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
                 g.setGradientFill(ring);
                 g.fillEllipse(Rectangle<float>(rr2 * 2.36f, rr2 * 2.36f).withCentre(cc));
             }
-            rvart::knobBody(g, Knob::capOf(bb), ks++, st.knob);
+            if (!dart::hasKnobs(st.art))
+                rvart::knobBody(g, Knob::capOf(bb), ks, st.knob);
+            ks++;
         } else if (auto *bt = dynamic_cast<Btn *>(c)) {
             rvart::buttonBody(g, bb.withTrimmedTop(9.0f).reduced(2.0f, 0.0f), 1, false, ks++);
             ignoreUnused(bt);

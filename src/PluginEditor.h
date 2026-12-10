@@ -10,6 +10,7 @@
  *
  * 1640 x 940, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
 #pragma once
+#include <map>
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Look.h"
@@ -53,6 +54,7 @@ public:
         int material = 0;        /* 0 paint, 1 brushed metal, 2 cream enamel, 3 wood cheeks */
         juce::String donor;
         bool glow = true;        /* its donor's colour along its edges */
+        int art = 12;            /* whose knobs and surface (dart::Id) */
         Style withDonor(const char *d, uint32_t accentColour) const
         {
             Style s = *this;
@@ -62,6 +64,7 @@ public:
         }
     };
     Style styleOf(int m) const;
+    Style styleRaw(int m) const;
     int slotParam(int m) const;
     bool isEmpty(int m) const;
     juce::Rectangle<float> moduleRect(int m) const;
@@ -82,10 +85,13 @@ private:
     void timerCallback() override;
     void paintBackground(juce::Graphics &, float sc);
     void drawModule(juce::Graphics &, int m, float sc);
+    /* part m's surface (m = -1 the header, -2 the chassis) */
+    const juce::Image &materialOf(int m, int art, float sc, float wear = 1.0f);
     void layoutControls();
     juce::SharedResourcePointer<rvui::UiResources> res;
     rvui::Look look;
     juce::Image background;
+    std::map<juce::String, juce::Image> materials;   /* each part's surface, per donor and scale */
     float backgroundScale = 0.0f;
     float slotWas[fk::NP] = {};
     int shownParam = -1;

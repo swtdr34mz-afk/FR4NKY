@@ -61,12 +61,14 @@ juce_add_plugin(Fr4nky
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     MICROPHONE_PERMISSION_ENABLED FALSE)
 
+file(GLOB FR4NKY_ART RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/art/*)
 juce_add_binary_data(Fr4nkyData SOURCES
     fonts/FiraSans-SemiBold.ttf
     fonts/FiraSans-Bold.ttf
     fonts/FiraSans-ExtraBold.ttf
     fonts/AnonymousPro-Bold.ttf
-    res/swtdr34mz-tag.png)
+    res/swtdr34mz-tag.png
+    ${FR4NKY_ART})
 
 include(dsp/sources.cmake)
 set(FR4NKY_SOURCES
@@ -74,6 +76,7 @@ set(FR4NKY_SOURCES
     src/PluginEditor.cpp
     src/ui/Look.cpp
     src/ui/Render.cpp
+    src/ui/DonorArt.cpp
     ${FR4NKY_DSP})
 target_sources(Fr4nky PRIVATE ${FR4NKY_SOURCES})
 target_include_directories(Fr4nky PRIVATE dsp src)

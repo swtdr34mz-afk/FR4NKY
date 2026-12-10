@@ -1,0 +1,228 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (FR4NKY) */
+#include "DonorArt.h"
+#include "BinaryData.h"
+#include <cmath>
+#include <mutex>
+#include <vector>
+
+namespace dart
+{
+namespace
+{
+const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX"};
+/* whose knobs: the lab's own parts wear PROBLEM 6's */
+const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX"};
+/* each donor's knob travel (degrees, end to end) */
+const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300};
+
+juce::Image load(const juce::String &name)
+{
+    int size = 0;
+    auto res = name.replaceCharacter('.', '_');
+    if (auto *data = BinaryData::getNamedResource(res.toRawUTF8(), size))
+        return juce::ImageFileFormat::loadFrom(data, (size_t)size);
+    return {};
+}
+
+/* a strip of square frames (kept as a JPEG): each frame's round knob cut out with a soft edge */
+juce::Image strip(const juce::Image &rgb)
+{
+    if (!rgb.isValid())
+        return {};
+    juce::Image out = rgb.convertedToFormat(juce::Image::ARGB);
+    const int fs = out.getHeight();
+    std::vector<juce::uint8> mask((size_t)(fs * fs));
+    for (int y = 0; y < fs; y++)
+        for (int x = 0; x < fs; x++) {
+            const float dx = (float)x + 0.5f - 0.5f * (float)fs, dy = (float)y + 0.5f - 0.5f * (float)fs;
+            float a = juce::jlimit(0.0f, 1.0f, (1.0f - std::sqrt(dx * dx + dy * dy) / (0.5f * (float)fs)) / 0.10f);
+            a = a * a * (3.0f - 2.0f * a);
+            mask[(size_t)(y * fs + x)] = (juce::uint8)std::lround(a * 255.0f);
+        }
+    juce::Image::BitmapData bd(out, juce::Image::BitmapData::readWrite);
+    for (int y = 0; y < bd.height; y++)
+        for (int x = 0; x < bd.width; x++) {
+            auto *p = (juce::PixelARGB *)bd.getPixelPointer(x, y);
+            const juce::uint8 m = mask[(size_t)(y * fs + x % fs)];
+            juce::PixelARGB q(255, p->getRed(), p->getGreen(), p->getBlue());
+            q.multiplyAlpha(m);
+            *p = q;
+        }
+    return out;
+}
+
+struct Store {
+    struct Art {
+        bool loaded = false;
+        juce::Image surf, big, k[4];
+        int nk = 0;
+        juce::Colour mean{0xff2a2c2f};
+    } art[NART];
+    juce::Image grime;
+    bool grimeLoaded = false;
+    std::mutex lock;
+
+    Art &get(int id)
+    {
+        std::lock_guard<std::mutex> l(lock);
+        auto &a = art[juce::jlimit(0, NART - 1, id)];
+        if (!a.loaded) {
+            a.loaded = true;
+            juce::String n = NAME[juce::jlimit(0, NART - 1, id)];
+            a.surf = load(n + "_surf.jpg").convertedToFormat(juce::Image::RGB);
+            juce::String kn = KNOBS[juce::jlimit(0, NART - 1, id)];
+            a.big = strip(load(kn + "_big.jpg"));
+            for (int i = 0; i < 4; i++)
+                if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
+                    a.k[a.nk++] = strip(im);
+            if (a.surf.isValid()) {
+                juce::Image::BitmapData bd(a.surf, juce::Image::BitmapData::readOnly);
+                double r = 0, g = 0, b = 0;
+                int n2 = 0;
+                for (int y = 0; y < bd.height; y += 7)
+                    for (int x = 0; x < bd.width; x += 7, n2++) {
+                        auto c = bd.getPixelColour(x, y);
+                        r += c.getRed(), g += c.getGreen(), b += c.getBlue();
+                    }
+                a.mean = juce::Colour((juce::uint8)(r / n2), (juce::uint8)(g / n2), (juce::uint8)(b / n2));
+            }
+        }
+        return a;
+    }
+    const juce::Image &grimeMap()
+    {
+        std::lock_guard<std::mutex> l(lock);
+        if (!grimeLoaded) {
+            grimeLoaded = true;
+            grime = load("grime.png").convertedToFormat(juce::Image::RGB);
+        }
+        return grime;
+    }
+};
+
+} // namespace
+
+bool hasKnobs(int id)
+{
+    juce::SharedResourcePointer<Store> st;
+    return st->get(id).nk > 0;
+}
+
+juce::Colour meanColour(int id)
+{
+    juce::SharedResourcePointer<Store> st;
+    return st->get(id).mean;
+}
+
+bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int variant, bool big, float twist)
+{
+    juce::SharedResourcePointer<Store> st;
+    auto &a = st->get(id);
+    if (a.nk == 0)
+        return false;
+    const juce::Image &strip = big && a.big.isValid() ? a.big : a.k[(variant % a.nk + a.nk) % a.nk];
+    const int fs = strip.getHeight(), n = juce::jmax(1, strip.getWidth() / fs);
+    const float fpos = juce::jlimit(0.0f, 1.0f, v) * (float)(n - 1);
+    const int i = juce::jlimit(0, n - 1, (int)std::lround(fpos));
+    const float step = juce::degreesToRadians(SWEEP[juce::jlimit(0, NART - 1, id)]) / (float)(n - 1);
+    const float rot = (fpos - (float)i) * step + twist;
+    auto frame = strip.getClippedImage({i * fs, 0, fs, fs});
+    const float s = r.getWidth() / (float)fs;
+    juce::Graphics::ScopedSaveState ss(g);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImageTransformed(frame, juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs)
+                                      .rotated(rot)
+                                      .scaled(s)
+                                      .translated(r.getCentreX(), r.getCentreY()));
+    return true;
+}
+
+juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> panel, float scale, int seed, float wear)
+{
+    juce::SharedResourcePointer<Store> st;
+    auto &a = st->get(id);
+    const auto &gm = st->grimeMap();
+    const int W = juce::jmax(1, (int)std::ceil(r.getWidth() * scale)), H = juce::jmax(1, (int)std::ceil(r.getHeight() * scale));
+    juce::Image out(juce::Image::RGB, W, H, false);
+    juce::Random rnd(seed * 7919 + 17);
+    const int ox = rnd.nextInt(4096), oy = rnd.nextInt(4096), gx = rnd.nextInt(1024), gy = rnd.nextInt(1024);
+    juce::Image::BitmapData ob(out, juce::Image::BitmapData::writeOnly);
+    const bool hasSurf = a.surf.isValid(), hasGrime = gm.isValid();
+    std::unique_ptr<juce::Image::BitmapData> sb, gb;
+    if (hasSurf)
+        sb = std::make_unique<juce::Image::BitmapData>(a.surf, juce::Image::BitmapData::readOnly);
+    if (hasGrime)
+        gb = std::make_unique<juce::Image::BitmapData>(gm, juce::Image::BitmapData::readOnly);
+    const int SW = hasSurf ? sb->width : 1, SH = hasSurf ? sb->height : 1;
+    const int GW = hasGrime ? gb->width : 1, GH = hasGrime ? gb->height : 1;
+    const float rw = r.getWidth(), rh = r.getHeight();
+    /* grime sampled smoothly (one texel per logical pixel) */
+    auto grime = [&](float u, float v, float out3[3]) {
+        if (!hasGrime) {
+            out3[0] = out3[1] = out3[2] = 0.0f;
+            return;
+        }
+        float fu = u - std::floor(u), fv = v - std::floor(v);
+        int x0 = ((int)std::floor(u) % GW + GW) % GW, y0 = ((int)std::floor(v) % GH + GH) % GH;
+        int x1 = (x0 + 1) % GW, y1 = (y0 + 1) % GH;
+        const juce::uint8 *p00 = gb->getPixelPointer(x0, y0), *p10 = gb->getPixelPointer(x1, y0), *p01 = gb->getPixelPointer(x0, y1),
+                          *p11 = gb->getPixelPointer(x1, y1);
+        /* RGB images keep their bytes as B, G, R */
+        for (int c = 0; c < 3; c++) {
+            int k = 2 - c;
+            float t = (p00[k] * (1 - fu) + p10[k] * fu) * (1 - fv) + (p01[k] * (1 - fu) + p11[k] * fu) * fv;
+            out3[c] = t / 255.0f;
+        }
+    };
+    const float PW = panel.getWidth(), PH = panel.getHeight();
+    for (int y = 0; y < H; y++) {
+        const float ly = ((float)y + 0.5f) / scale;
+        juce::uint8 *row = ob.getLinePointer(y);
+        for (int x = 0; x < W; x++) {
+            const float lx = ((float)x + 0.5f) / scale;
+            float c[3];
+            if (hasSurf) {
+                int sx = ((int)(lx * 2.0f) + ox) % SW, sy = ((int)(ly * 2.0f) + oy) % SH;
+                const juce::uint8 *p = sb->getPixelPointer(sx, sy);
+                c[0] = p[2], c[1] = p[1], c[2] = p[0];
+            } else {
+                c[0] = 44, c[1] = 46, c[2] = 49;
+            }
+            /* the lamp, up left of the panel, over everything */
+            const float px = r.getX() + lx, py = r.getY() + ly;
+            const float du = (px - 0.22f * PW) / (0.75f * PW), dv = (py + 0.10f * PH) / (0.85f * PH);
+            const float lamp = 1.0f + 0.13f * std::exp(-(du * du + dv * dv)) - 0.10f * py / PH;
+            /* edges and corners gather the dirt */
+            const float dx = juce::jmin(lx, rw - lx), dy = juce::jmin(ly, rh - ly);
+            const float edge = std::exp(-juce::jmin(dx, dy) / 20.0f), corner = std::exp(-std::sqrt(dx * dx + dy * dy) / 38.0f);
+            float G[3];
+            grime(lx + (float)gx, ly + (float)gy, G);
+            const float gr = juce::jlimit(0.0f, 1.3f, G[0] * (0.45f + 1.3f * edge + 0.9f * corner)) * wear;
+            const float rust = G[2] * (0.12f + 1.1f * edge + 0.6f * corner) * wear;
+            const float scr = G[1] * (1.0f - 0.6f * juce::jmin(1.0f, gr)) * wear;
+            static const float GC[3] = {20, 18, 15}, RC[3] = {78, 46, 26};
+            const float ga = juce::jlimit(0.0f, 0.85f, 0.62f * gr), ra = juce::jlimit(0.0f, 0.6f, 0.45f * rust);
+            {                                        /* paint ages: a little of its colour gone, a little yellow */
+                const float y = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+                for (int k = 0; k < 3; k++)
+                    c[k] = c[k] * 0.84f + y * 0.16f;
+                c[0] *= 1.02f, c[2] *= 0.96f;
+            }
+            for (int k = 0; k < 3; k++) {
+                float v = c[k] * lamp;
+                v = v * (1.0f - ga) + GC[k] * ga;
+                v = v * (1.0f - ra) + RC[k] * ra;
+                v += scr * (88.0f + 8.0f * (float)k) * (0.5f + (lamp - 1.0f) * 2.0f);
+                v *= 1.0f + 0.10f * (0.35f - G[0]);   /* cleaner patches rubbed brighter */
+                c[k] = v;
+            }
+            juce::uint8 *o = row + x * ob.pixelStride;
+            o[2] = (juce::uint8)juce::jlimit(0, 255, (int)c[0]);
+            o[1] = (juce::uint8)juce::jlimit(0, 255, (int)c[1]);
+            o[0] = (juce::uint8)juce::jlimit(0, 255, (int)c[2]);
+        }
+    }
+    return out;
+}
+} // namespace dart

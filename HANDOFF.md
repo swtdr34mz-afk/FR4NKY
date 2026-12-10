@@ -10,6 +10,8 @@ ARIA diffusion delay, TIMEZONE, SOLARIUM-23A effector, HEXENKESSEL master (comp 
 
 **Look (10.12.2026):** built on the first design after a reference image: dark brushed steel parts with their donor's glow, steel staples, neck bolts, kV meter, welds, patch, stickers, broken corners with animated sparks (SparkLayer), cobwebs. Beta label taken off while the look is being finished; put `beta` back on PR #1 to post beta2.
 
+**Donor look (10.12.2026, evening):** every part shows its donor's real knobs (33-frame strips rendered from the donor plugin, `res/art/<ID>_k0..2.jpg`, `<ID>_big.jpg`) and its panel finish (`<ID>_surf.jpg`), worn by the lab (`grime.png`: dirt at the edges, scratches, rust); the lab's own parts (ENV, LFO, GLOBAL, header) use `LAB_surf.jpg` with PROBLEM 6 knobs. Code: `src/ui/DonorArt.*`; how the art was made and how to redo it: `tools/donor-art/README.md`. Waiting for feedback on the look; then `beta` back on PR #1.
+
 **Next (stage 2):** drone segments (SOLARIUM-23A, FIKH-ST) + SOLARIUM touch plates; drums (DRUMFRUIT, HEXENKESSEL) as
 their own sound source on MIDI notes; the winner of the Discord poll as a new donor; then ?-menu with tooltips, manual,
 Mac installer check, homepage card, release. Later: Arcade extras (lightning lever, breeding, monster portrait), nerd
