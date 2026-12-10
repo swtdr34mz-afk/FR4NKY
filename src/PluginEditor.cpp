@@ -1488,42 +1488,38 @@ class Gauge : public Component, public Panel::Live
 {
 public:
     explicit Gauge(Panel &p) : pn(p) { setInterceptsMouseClicks(false, false); }
+    /* the lab's old meter: a rusty bezel with its screws, a yellowed face with stains and a printed scale, the needle,
+     * scratched glass. The face is drawn once (per size), only the needle moves. */
     void paint(Graphics &g) override
     {
-        auto b = getLocalBounds().toFloat();
-        g.setColour(Colours::black.withAlpha(0.6f));
-        g.fillRoundedRectangle(b, 5.0f);
-        auto face = b.reduced(4.0f);
-        g.setGradientFill(ColourGradient(Colour(0xffe6dcc2), face.getX(), face.getY(), Colour(0xffb9ad90), face.getX(), face.getBottom(), false));
-        g.fillRoundedRectangle(face, 3.0f);
-        const Point<float> piv(face.getCentreX(), face.getBottom() - 4.0f);
-        const float rad = face.getHeight() - 12.0f;
-        g.setColour(Colour(0xff2a241a));
-        for (int i = 0; i <= 10; i++) {
-            float a = -0.95f + 1.9f * (float)i / 10.0f;
-            Point<float> d(std::sin(a), -std::cos(a));
-            g.drawLine({piv + d * (rad * (i % 5 == 0 ? 0.78f : 0.85f)), piv + d * rad}, i % 5 == 0 ? 1.2f : 0.7f);
+        const float sc = (float)g.getInternalContext().getPhysicalPixelScaleFactor();
+        const int w = roundToInt((float)getWidth() * sc), h = roundToInt((float)getHeight() * sc);
+        if (!face.isValid() || face.getWidth() != w) {
+            face = Image(Image::ARGB, jmax(1, w), jmax(1, h), true);
+            Graphics fg(face);
+            fg.addTransform(AffineTransform::scale(sc));
+            drawFace(fg);
         }
-        g.setColour(Colour(0xffa0281e));
-        {
-            Path red;
-            red.addCentredArc(piv.x, piv.y, rad * 0.95f, rad * 0.95f, 0.0f, 0.55f, 0.95f, true);
-            g.strokePath(red, PathStrokeType(2.0f));
-        }
-        g.setFont(rvui::font(Face::label, 10.0f));
-        g.setColour(Colour(0xff2a241a));
-        g.drawText("kV", face.withTrimmedTop(face.getHeight() * 0.42f).withHeight(12.0f), Justification::centred);
-        float a = -0.95f + 1.9f * shown;
-        Point<float> d(std::sin(a), -std::cos(a));
-        g.setColour(Colours::black.withAlpha(0.3f));
-        g.drawLine({piv.translated(1.0f, 1.5f), piv.translated(1.0f, 1.5f) + d * rad * 0.96f}, 1.4f);
-        g.setColour(Colour(0xff1a1612));
-        g.drawLine({piv, piv + d * rad * 0.96f}, 1.3f);
-        g.fillEllipse(Rectangle<float>(6.0f, 6.0f).withCentre(piv));
-        /* its glass: a soft reflection, a little dust */
-        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.22f), face.getX(), face.getY(), Colours::transparentWhite, face.getX() + face.getWidth() * 0.5f, face.getY() + face.getHeight() * 0.6f, false));
-        g.fillRoundedRectangle(face, 3.0f);
+        g.drawImage(face, getLocalBounds().toFloat());
+        const auto f = faceRect();
+        const Point<float> piv(f.getCentreX(), f.getBottom() + f.getHeight() * 0.55f);
+        const float rad = f.getHeight() * 1.42f;
+        const float a = -0.74f + 1.48f * shown;
+        const Point<float> d(std::sin(a), -std::cos(a));
+        Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(f.toNearestInt());
+        g.setColour(Colours::black.withAlpha(0.28f));                 /* its shadow on the face */
+        g.drawLine({piv.translated(1.6f, 1.2f), piv.translated(1.6f, 1.2f) + d * rad * 0.95f}, 1.6f);
+        g.setColour(Colour(0xff151210));
+        g.drawLine({piv, piv + d * rad * 0.95f}, 1.3f);
+        g.setColour(Colour(0xffb0221a));                               /* (a red tip) */
+        g.drawLine({piv + d * rad * 0.80f, piv + d * rad * 0.95f}, 1.4f);
+        /* the glass over it all */
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.16f), f.getX(), f.getY(), Colours::transparentWhite, f.getX() + f.getWidth() * 0.45f, f.getY() + f.getHeight() * 0.7f, false));
+        g.fillRect(f);
+        g.drawImage(glass, f);
     }
+    void resized() override { face = {}; makeGlass(); }
     void poll() override
     {
         float lv = juce::jlimit(0.0f, 1.0f, std::sqrt(pn.proc.outLevel.load()) * 1.1f);
@@ -1536,7 +1532,106 @@ public:
     }
 
 private:
+    Rectangle<float> faceRect() const { return getLocalBounds().toFloat().reduced(9.0f, 7.0f); }
+    void drawFace(Graphics &g)
+    {
+        auto b = getLocalBounds().toFloat();
+        Random r(1998);
+        /* the bezel: dark rusty steel, its edge caught by the lamp, four screws */
+        g.setGradientFill(ColourGradient(Colour(0xff4a4136), b.getX(), b.getY(), Colour(0xff1c1915), b.getX(), b.getBottom(), false));
+        g.fillRoundedRectangle(b, 4.0f);
+        for (int k = 0; k < 40; k++) {
+            g.setColour((r.nextBool() ? Colour(0xff7a4a22) : Colour(0xff2e2016)).withAlpha(0.25f + 0.35f * r.nextFloat()));
+            const float d = 1.0f + r.nextFloat() * 3.5f;
+            g.fillEllipse(b.getX() + r.nextFloat() * b.getWidth(), b.getY() + r.nextFloat() * b.getHeight(), d, d * 0.7f);
+        }
+        g.setColour(Colours::white.withAlpha(0.18f));
+        g.drawRoundedRectangle(b.reduced(0.6f), 4.0f, 0.8f);
+        for (auto c : {Point<float>(b.getX() + 4.5f, b.getY() + 4.5f), Point<float>(b.getRight() - 4.5f, b.getY() + 4.5f),
+                       Point<float>(b.getX() + 4.5f, b.getBottom() - 4.5f), Point<float>(b.getRight() - 4.5f, b.getBottom() - 4.5f)})
+            rvui::drawScrew(g, c, 2.4f);
+        /* the face: yellowed paper, darker to its edges, stains */
+        const auto f = faceRect();
+        g.setColour(Colours::black);
+        g.fillRect(f.expanded(1.2f));
+        g.setGradientFill(ColourGradient(Colour(0xffe8dcbc), f.getCentreX(), f.getY() + f.getHeight() * 0.35f, Colour(0xffa89670), f.getX(), f.getBottom(), true));
+        g.fillRect(f);
+        for (int k = 0; k < 9; k++) {
+            const float d = 4.0f + r.nextFloat() * 14.0f;
+            g.setColour(Colour(0xff7a5a2a).withAlpha(0.06f + 0.10f * r.nextFloat()));
+            g.fillEllipse(f.getX() + r.nextFloat() * f.getWidth() - d * 0.5f, f.getY() + r.nextFloat() * f.getHeight() - d * 0.5f, d, d * 0.8f);
+        }
+        /* the scale: minor and major ticks, the red zone, its numbers, the name */
+        const Point<float> piv(f.getCentreX(), f.getBottom() + f.getHeight() * 0.55f);
+        const float rad = f.getHeight() * 1.42f;
+        const Colour ink(0xff221c14), red(0xffa8261c);
+        {
+            Path arc;
+            arc.addCentredArc(piv.x, piv.y, rad * 0.80f, rad * 0.80f, 0.0f, -0.74f, 0.38f, true);
+            g.setColour(ink);
+            g.strokePath(arc, PathStrokeType(0.8f));
+            Path ra;
+            ra.addCentredArc(piv.x, piv.y, rad * 0.815f, rad * 0.815f, 0.0f, 0.38f, 0.74f, true);
+            g.setColour(red);
+            g.strokePath(ra, PathStrokeType(2.6f));
+        }
+        for (int i = 0; i <= 20; i++) {
+            const float a = -0.74f + 1.48f * (float)i / 20.0f;
+            const Point<float> d(std::sin(a), -std::cos(a));
+            const bool major = i % 4 == 0;
+            g.setColour(a > 0.38f ? red : ink);
+            g.drawLine({piv + d * (rad * 0.80f), piv + d * (rad * (major ? 0.88f : 0.85f))}, major ? 1.1f : 0.6f);
+        }
+        g.setFont(rvui::font(Face::label, 7.5f));
+        static const char *const N[] = {"-20", "-10", "-5", "0", "+3"};
+        for (int i = 0; i < 5; i++) {
+            const float a = -0.74f + 1.48f * (float)(i == 4 ? 18 : i * 4) / 20.0f;
+            const Point<float> d(std::sin(a), -std::cos(a));
+            g.setColour(i == 4 ? red : ink);
+            g.drawText(N[i], Rectangle<float>(18.0f, 9.0f).withCentre(piv + d * rad * 0.935f), Justification::centred);
+        }
+        g.setColour(ink);
+        g.setFont(rvui::font(Face::title, 11.0f));
+        g.drawText("kV", Rectangle<float>(30.0f, 12.0f).withCentre({f.getCentreX(), f.getBottom() - 9.0f}), Justification::centred);
+        /* the needle comes up from under the face's lower edge: a dark slot there */
+        g.setGradientFill(ColourGradient(Colour(0xff2a221a), piv.x, f.getBottom() - 4.0f, Colour(0xff0e0c0a), piv.x, f.getBottom(), false));
+        g.fillRect(Rectangle<float>(f.getWidth() * 0.5f, 3.0f).withCentre({piv.x, f.getBottom() - 1.5f}));
+        /* inner shadow of the bezel on the face */
+        g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.45f), f.getX(), f.getY(), Colours::transparentBlack, f.getX(), f.getY() + 6.0f, false));
+        g.fillRect(f.withHeight(6.0f));
+    }
+    void makeGlass()
+    {
+        const auto f = faceRect();
+        glass = Image(Image::ARGB, jmax(1, (int)f.getWidth() * 2), jmax(1, (int)f.getHeight() * 2), true);
+        Graphics g(glass);
+        g.addTransform(AffineTransform::scale(2.0f));
+        Random r(66);
+        for (int k = 0; k < 7; k++) {                                   /* scratches */
+            const float x0 = r.nextFloat() * f.getWidth(), y0 = r.nextFloat() * f.getHeight(), l = 6.0f + r.nextFloat() * 30.0f, an = -0.6f + 1.2f * r.nextFloat();
+            g.setColour(Colours::white.withAlpha(0.10f + 0.12f * r.nextFloat()));
+            g.drawLine(x0, y0, x0 + std::cos(an) * l, y0 + std::sin(an) * l, 0.35f);
+        }
+        for (int k = 0; k < 22; k++) {                                  /* dust, more at the rim */
+            const bool rim = r.nextFloat() < 0.6f;
+            const float x = rim ? (r.nextBool() ? r.nextFloat() * 6.0f : f.getWidth() - r.nextFloat() * 6.0f) : r.nextFloat() * f.getWidth();
+            g.setColour(Colour(0xffd8d0bc).withAlpha(0.25f + 0.3f * r.nextFloat()));
+            g.fillEllipse(x, r.nextFloat() * f.getHeight(), 0.6f + r.nextFloat(), 0.6f + r.nextFloat());
+        }
+        {                                                               /* a crack from a corner */
+            Path c;
+            Point<float> p(f.getWidth() - 1.0f, 2.0f);
+            c.startNewSubPath(p);
+            for (int k = 0; k < 5; k++) {
+                p += Point<float>(-4.0f - r.nextFloat() * 6.0f, 2.0f + r.nextFloat() * 4.0f);
+                c.lineTo(p);
+            }
+            g.setColour(Colours::white.withAlpha(0.35f));
+            g.strokePath(c, PathStrokeType(0.5f));
+        }
+    }
     Panel &pn;
+    Image face, glass;
     float shown = 0.0f, target = 0.0f;
 };
 } // namespace
