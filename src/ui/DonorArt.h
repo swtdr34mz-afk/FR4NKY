@@ -31,6 +31,8 @@ juce::Colour meanColour(int id);
 /* the lab's look, cut from the reference picture of the whole panel (res/skin, 2 px per logical one): part `idx`
  * (0..15 in the panel's module order), -1 the header, -2 the chassis; `src` the part of it to use (logical px, the
  * whole picture if empty), scaled to w x h */
-juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h);
+juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h, int donor = -1, float scale = 1.0f);
+/* whether donor `id`'s plate keeps its own colour and texture inside the lab's frame (else the picture's plate) */
+bool ownColour(int id);
 juce::Colour skinMean(int idx);
 } // namespace dart

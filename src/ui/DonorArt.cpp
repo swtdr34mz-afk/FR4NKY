@@ -128,7 +128,7 @@ struct Store {
 
 } // namespace
 
-juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h)
+juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h, int donor, float scale)
 {
     juce::SharedResourcePointer<Store> st;
     juce::Colour mean;
@@ -140,8 +140,67 @@ juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h)
     juce::Graphics g(out);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
     g.drawImage(full, 0, 0, out.getWidth(), out.getHeight(), (int)s.getX(), (int)s.getY(), (int)s.getWidth(), (int)s.getHeight());
+    if (donor < 0 || donor >= NART)
+        return out;
+    /* the donor's own plate set into the lab's: its colour and texture (calmed, faded), under the picture's dirt,
+     * scratches and shading; the frame, the rust and the bolts stay the picture's */
+    auto &a = st->get(donor);
+    if (!a.surf.isValid())
+        return out;
+    const int W = out.getWidth(), H = out.getHeight();
+    auto luma = juce::Image(juce::Image::SingleChannel, W, H, false);
+    {
+        juce::Image::BitmapData ob(out, juce::Image::BitmapData::readOnly), lb(luma, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                const auto *p = ob.getPixelPointer(x, y);
+                *lb.getPixelPointer(x, y) = (juce::uint8)((p[0] * 29 + p[1] * 150 + p[2] * 77) >> 8);
+            }
+    }
+    /* the picture's light and shade: its brightness blurred wide (down and up again) */
+    const float k = 20.0f * scale;
+    auto lo = luma.rescaled(juce::jmax(2, (int)(W / k)), juce::jmax(2, (int)(H / k)), juce::Graphics::highResamplingQuality)
+                  .rescaled(W, H, juce::Graphics::highResamplingQuality);
+    juce::Image::BitmapData ob(out, juce::Image::BitmapData::readWrite), lb(luma, juce::Image::BitmapData::readOnly),
+        bb(lo, juce::Image::BitmapData::readOnly), sb(a.surf, juce::Image::BitmapData::readOnly);
+    double cm = 0;
+    int cn = 0;
+    for (int y = H / 4; y < 3 * H / 4; y += 3)
+        for (int x = W / 4; x < 3 * W / 4; x += 3, cn++)
+            cm += *bb.getPixelPointer(x, y);
+    const float centre = (float)juce::jmax(4.0, cm / juce::jmax(1, cn));
+    const float mr = a.mean.getFloatRed(), mg = a.mean.getFloatGreen(), mb = a.mean.getFloatBlue();
+    const float frame = 10.0f * scale, feather = 3.0f * scale, step = 2.0f / scale;
+    const int tw = a.surf.getWidth(), th = a.surf.getHeight();
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            const float e = (float)juce::jmin(juce::jmin(x, W - 1 - x), juce::jmin(y, H - 1 - y));
+            float in = juce::jlimit(0.0f, 1.0f, (e - frame + feather) / (2.0f * feather));
+            if (in <= 0.0f)
+                continue;
+            in = in * in * (3.0f - 2.0f * in);
+            auto *p = ob.getPixelPointer(x, y);         /* (BGR in memory) */
+            const float B = p[0] / 255.0f, G = p[1] / 255.0f, R = p[2] / 255.0f;
+            /* rust stays: warm, saturated */
+            const float mx = juce::jmax(R, G, B), mn = juce::jmin(R, G, B), sat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
+            const float rust = (R > G && G > B * 0.9f && sat > 0.38f && R > 0.12f) ? juce::jlimit(0.0f, 1.0f, (sat - 0.38f) * 4.0f) : 0.0f;
+            const float L = *lb.getPixelPointer(x, y) / 255.0f, Llo = juce::jmax(0.02f, *bb.getPixelPointer(x, y) / 255.0f);
+            const float det = std::pow(juce::jlimit(0.25f, 2.0f, L / Llo), 0.85f);
+            const float v = juce::jlimit(0.3f, 1.35f, Llo * 255.0f / centre);
+            const auto *t = sb.getPixelPointer(((int)(x * step) % tw + tw) % tw, ((int)(y * step) % th + th) % th);
+            float tr = t[2] / 255.0f, tg = t[1] / 255.0f, tb = t[0] / 255.0f;
+            tr = mr + (tr - mr) * 0.6f, tg = mg + (tg - mg) * 0.6f, tb = mb + (tb - mb) * 0.6f;   /* its texture, calmer */
+            const float gy = tr * 0.299f + tg * 0.587f + tb * 0.114f;                                /* its paint, faded */
+            tr = tr * 0.72f + gy * 0.28f, tg = tg * 0.72f + gy * 0.28f, tb = tb * 0.72f + gy * 0.28f;
+            const float f = det * v * 0.6f, m = in * (1.0f - 0.75f * rust);
+            p[2] = (juce::uint8)juce::jlimit(0.0f, 255.0f, (R * (1.0f - m) + tr * f * m) * 255.0f);
+            p[1] = (juce::uint8)juce::jlimit(0.0f, 255.0f, (G * (1.0f - m) + tg * f * m) * 255.0f);
+            p[0] = (juce::uint8)juce::jlimit(0.0f, 255.0f, (B * (1.0f - m) + tb * f * m) * 255.0f);
+        }
     return out;
 }
+
+bool ownColour(int id) { return id == SOL || id == DRO; }
 
 juce::Colour skinMean(int idx)
 {

@@ -1728,8 +1728,8 @@ const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
         if (ch > sh)
             ch = sh, cw = sh * r.getWidth() / r.getHeight();
         auto src = Rectangle<float>(cw, ch).withCentre({sw * 0.5f, sh * 0.5f});
-        juce::ignoreUnused(art, wear);
-        return materials[key] = dart::skin(idx, src, pw, ph);
+        juce::ignoreUnused(wear);
+        return materials[key] = dart::skin(idx, src, pw, ph, !empty && dart::ownColour(art) && m != M_PL ? art : -1, s);
     }
 }
 
