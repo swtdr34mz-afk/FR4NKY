@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginEditor.h"
+#include "Loot.h"
 #include "WindowSize.h"
 #include "ui/DonorArt.h"
 
@@ -881,12 +882,21 @@ public:
         PopupMenu m;
         m.setLookAndFeel(&getLookAndFeel());
         m.addSectionHeader("FIT A PART FROM");
-        for (int k = 0; k < c->choices.size(); k++)
-            m.addItem(k + 1, c->choices[k], true, k == c->getIndex());
+        juce::SharedResourcePointer<fk::Loot> loot;
+        for (int k = 0; k < c->choices.size(); k++) {
+            const int pz = loot->prizeOf(sp, k);
+            if (pz >= 0 && !loot->has(pz))            /* (locked: how to earn it, how far along) */
+                m.addItem(k + 1, c->choices[k] + "   - LOCKED: " + fk::Loot::prize(pz).how + " (" + loot->progress(pz) + ")", false, false);
+            else
+                m.addItem(k + 1, c->choices[k], true, k == c->getIndex());
+        }
         SafePointer<SlotPlate> self(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(this), [self, sp](int r) {
-            if (self != nullptr && r > 0)
+            if (self != nullptr && r > 0) {
                 self->pn.proc.setValue(sp, (float)(r - 1));
+                juce::SharedResourcePointer<fk::Loot> l;
+                l->fitted(sp, r - 1);
+            }
         });
     }
 
@@ -1484,6 +1494,73 @@ private:
     float glow = 0.1f, painted = -1.0f, phase = 0.0f;
 };
 
+/* --------------------------------- a part won: a banner over the panel, lightning round it, then gone --- */
+class UnlockBanner : public Component, private Timer
+{
+public:
+    UnlockBanner() { setInterceptsMouseClicks(false, false); setVisible(false); }
+    void show(const String &part, const String &how)
+    {
+        title = part;
+        why = how;
+        born = Time::getMillisecondCounterHiRes();
+        setVisible(true);
+        toFront(false);
+        startTimerHz(30);
+    }
+    void paint(Graphics &g) override
+    {
+        const float t = (float)((Time::getMillisecondCounterHiRes() - born) / 1000.0);
+        const float a = jlimit(0.0f, 1.0f, std::min(t * 3.0f, (6.5f - t) * 1.5f));
+        auto b = getLocalBounds().toFloat();
+        auto card = Rectangle<float>(560.0f, 150.0f).withCentre(b.getCentre());
+        g.setColour(Colours::black.withAlpha(0.55f * a));
+        g.fillRect(b);
+        /* lightning from the card's corners (new each frame: it crackles) */
+        Random r((int64)(t * 30.0f) * 7919 + 3);
+        for (int k = 0; k < 4; k++) {
+            Point<float> p(k & 1 ? card.getRight() : card.getX(), k & 2 ? card.getBottom() : card.getY());
+            Path bolt;
+            bolt.startNewSubPath(p);
+            const Point<float> dir((k & 1 ? 1.0f : -1.0f), (k & 2 ? 1.0f : -1.0f));
+            for (int s = 0; s < 7; s++) {
+                p += Point<float>(dir.x * (12.0f + r.nextFloat() * 22.0f), dir.y * (6.0f + r.nextFloat() * 14.0f)) + Point<float>((r.nextFloat() - 0.5f) * 18.0f, (r.nextFloat() - 0.5f) * 18.0f);
+                bolt.lineTo(p);
+            }
+            g.setColour(Colour(0xff9dff6a).withAlpha(0.25f * a));
+            g.strokePath(bolt, PathStrokeType(6.0f));
+            g.setColour(Colours::white.withAlpha(0.9f * a * (r.nextFloat() < 0.8f ? 1.0f : 0.2f)));
+            g.strokePath(bolt, PathStrokeType(1.4f));
+        }
+        g.setColour(Colour(0xff9dff6a).withAlpha(0.35f * a));
+        g.fillRoundedRectangle(card.expanded(6.0f), 10.0f);
+        g.setColour(Colour(0xff101410).withAlpha(0.95f * a));
+        g.fillRoundedRectangle(card, 8.0f);
+        g.setColour(Colour(0xff9dff6a).withAlpha(a));
+        g.drawRoundedRectangle(card, 8.0f, 2.0f);
+        g.setFont(rvui::font(Face::label, 15.0f));
+        g.drawText("PART UNLOCKED", card.withHeight(40.0f).translated(0, 10.0f), Justification::centred);
+        g.setColour(Colours::white.withAlpha(a));
+        g.setFont(rvui::font(Face::title, 34.0f));
+        g.drawFittedText(title, card.withTrimmedTop(44.0f).withHeight(44.0f).toNearestInt(), Justification::centred, 1, 0.7f);
+        g.setColour(Colour(0xffd9dccb).withAlpha(0.8f * a));
+        g.setFont(rvui::font(Face::label, 14.0f));
+        g.drawText("for: " + why + "  -  find it in its slot's menu", card.withTrimmedTop(96.0f).withHeight(30.0f), Justification::centred);
+    }
+
+private:
+    void timerCallback() override
+    {
+        if (Time::getMillisecondCounterHiRes() - born > 6500.0) {
+            stopTimer();
+            setVisible(false);
+        }
+        repaint();
+    }
+    String title, why;
+    double born = 0.0;
+};
+
 class Gauge : public Component, public Panel::Live
 {
 public:
@@ -1908,10 +1985,33 @@ void Fr4nkyPanel::layoutControls()
     sparks->setBounds(0, 0, W, H);
     addAndMakeVisible(*sparks);
     owned.push_back(std::move(sparks));
+    auto ub = std::make_unique<UnlockBanner>();
+    ub->setBounds(0, 0, W, H);
+    addChildComponent(*ub);
+    banner = ub.get();
+    owned.push_back(std::move(ub));
 }
 
 void Fr4nkyPanel::timerCallback()
 {
+    /* the lab's loot: time in the lab and on this patch; a prize won shows its banner */
+    {
+        const double now = Time::getMillisecondCounterHiRes();
+        if (lootSerial != proc.presetSerial.load()) {
+            lootSerial = proc.presetSerial.load();
+            onPatch = 0.0;
+        }
+        if (lootAt > 0.0 && now - lootAt >= 1000.0) {
+            const double dt = jmin(5.0, (now - lootAt) / 1000.0);   /* (a long gap: the host stalled, not time spent) */
+            onPatch += dt;
+            loot->spent(dt, onPatch);
+            lootAt = now;
+        } else if (lootAt <= 0.0)
+            lootAt = now;
+        for (int i : loot->takeNew())
+            if (auto *b = dynamic_cast<UnlockBanner *>(banner))
+                b->show(fk::Loot::prize(i).part, fk::Loot::prize(i).how);
+    }
     /* a slot's donor changed (or a choice the drawing follows): the panel drawn again, the controls the part doesn't
      * have hidden */
     static const int WATCH[] = {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, SX_L, DR_SRC, FX_ORDER};

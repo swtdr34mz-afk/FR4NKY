@@ -13,6 +13,7 @@
 #include <map>
 #include "ui/DonorArt.h"
 #include "PluginProcessor.h"
+#include "Loot.h"
 #include "SectionZoom.h"
 #include "ui/Look.h"
 #include "ui/Render.h"
@@ -93,6 +94,10 @@ private:
     rvui::Look look;
     juce::Image background;
     dart::Keep art;
+    juce::SharedResourcePointer<fk::Loot> loot;       /* (the lab's loot: kept alive while the panel is open) */
+    double lootAt = 0.0, onPatch = 0.0;
+    int lootSerial = -1;
+    juce::Component *banner = nullptr;
     float bgScale = 1.0f;                              /* (the scale the panel is being drawn at) */                                    /* the donors' knobs and surfaces, loaded once */
     std::map<juce::String, juce::Image> materials;   /* each part's surface, per donor and scale */
     float backgroundScale = 0.0f;

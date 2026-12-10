@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New: the lab's loot - some parts have to be earned: fit 5 different parts (DROHNE), save 5 presets (KONSEQUENT 73's filter), save 10 presets (YR-1998's oscillators), spend 10 minutes on one patch (TIMEZONE), spend 20 minutes in the lab (FIKH-ST). A locked part shows in its slot's menu how to earn it and how far along you are; presets and projects that already use it play as before
 - New: VCM - every voice has its own small, fixed character (a few cents, its filter a little brighter or darker, its envelopes, its level), always a little, more with VINTAGE
 - New: an analogue output stage at the end of the chain, always on: weight in the lows, presence, air, an exciter for the top's overtones and a console's gentle warmth
 - Six presets taken out

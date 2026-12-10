@@ -1,7 +1,19 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginProcessor.h"
+#include "Loot.h"
 #include "PluginEditor.h"
+
+/* the lab's loot (src/Loot.h): what unlocks what */
+const fk::Loot::Prize &fk::Loot::prize(int i)
+{
+    static const Prize P[N] = {{fk::DR_SRC, fk::DR_DROHNE, "DROHNE", "fit 5 different parts"},
+                               {fk::FLT_SRC, 3, "KONSEQUENT 73 FILTER", "save 5 presets"},
+                               {fk::OSC_SRC, 5, "YR-1998 OSCILLATORS", "save 10 presets"},
+                               {fk::RV_SRC, 3, "TIMEZONE", "10 minutes on one patch"},
+                               {fk::DR_SRC, fk::DR_FIKH, "FIKH-ST", "20 minutes in the lab"}};
+    return P[juce::jlimit(0, N - 1, i)];
+}
 
 using namespace fk;
 
@@ -170,6 +182,8 @@ bool Fr4nkyProcessor::saveUser(const juce::String &name)
     presetName = clean;
     userIndex = userPresets().indexOf(f);
     ++presetSerial;
+    juce::SharedResourcePointer<fk::Loot> loot;      /* (the lab's loot counts it) */
+    loot->savedPreset();
     return true;
 }
 

@@ -48,7 +48,7 @@ public:
     void setValue(int p, float plain);
 
     /* presets: the factory's and the user's own (files) */
-    juce::String presetName{"Neckbolt Brass"};
+    juce::String presetName{"Stitched Pad"};
     std::atomic<int> presetSerial{0};                 /* (the editor: a preset came in) */
     juce::File userPresetDir() const;
     juce::Array<juce::File> userPresets() const;
