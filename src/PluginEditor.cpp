@@ -1508,14 +1508,22 @@ public:
         const Point<float> d(std::sin(a), -std::cos(a));
         Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(f.toNearestInt());
-        g.setColour(Colours::black.withAlpha(0.28f));                 /* its shadow on the face */
-        g.drawLine({piv.translated(1.6f, 1.2f), piv.translated(1.6f, 1.2f) + d * rad * 0.95f}, 1.6f);
+        /* the needle: broken off, a stub left on its pivot (it still twitches with the sound) */
+        const float stub = rad * 0.62f;
+        g.setColour(Colours::black.withAlpha(0.28f));
+        g.drawLine({piv.translated(1.6f, 1.2f), piv.translated(1.6f, 1.2f) + d * stub}, 1.6f);
         g.setColour(Colour(0xff151210));
-        g.drawLine({piv, piv + d * rad * 0.95f}, 1.3f);
-        g.setColour(Colour(0xffb0221a));                               /* (a red tip) */
-        g.drawLine({piv + d * rad * 0.80f, piv + d * rad * 0.95f}, 1.4f);
-        /* the glass over it all */
-        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.16f), f.getX(), f.getY(), Colours::transparentWhite, f.getX() + f.getWidth() * 0.45f, f.getY() + f.getHeight() * 0.7f, false));
+        g.drawLine({piv, piv + d * stub}, 1.4f);
+        /* the lamp behind the face: dead most of the time, flickering now and then */
+        const float lit = jlimit(0.0f, 1.0f, light);
+        g.setColour(Colour(0xff050403).withAlpha(0.88f * (1.0f - lit)));
+        g.fillRect(f);
+        if (lit > 0.05f) {
+            g.setGradientFill(ColourGradient(Colour(0xffffb050).withAlpha(0.20f * lit), f.getCentreX(), f.getBottom(), Colours::transparentBlack, f.getCentreX(), f.getY() - 4.0f, true));
+            g.fillRect(f);
+        }
+        /* the glass over it all: shattered */
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), f.getX(), f.getY(), Colours::transparentWhite, f.getX() + f.getWidth() * 0.45f, f.getY() + f.getHeight() * 0.7f, false));
         g.fillRect(f);
         g.drawImage(glass, f);
     }
@@ -1524,11 +1532,29 @@ public:
     {
         float lv = juce::jlimit(0.0f, 1.0f, std::sqrt(pn.proc.outLevel.load()) * 1.1f);
         target += (lv - target) * 0.35f;
-        float v = shown + (target - shown) * 0.25f;            /* (the needle's own inertia) */
+        float v = shown + (target - shown) * 0.25f;            /* (the stub's own inertia) */
+        bool again = false;
         if (std::abs(v - shown) > 0.002f) {
             shown = v;
-            repaint();
+            again = true;
         }
+        /* the lamp: off, then a burst of flicker (a few frames on, off, on), now and then a moment of steady light */
+        float want = 0.0f;
+        if (--wait <= 0) {
+            if (burst <= 0) {
+                burst = 6 + rnd.nextInt(26);
+                steady = rnd.nextFloat() < 0.25f;
+            }
+            want = steady ? 0.75f + 0.1f * rnd.nextFloat() : (rnd.nextFloat() < 0.55f ? 0.5f + 0.5f * rnd.nextFloat() : 0.0f);
+            if (--burst <= 0)
+                wait = 60 + rnd.nextInt(200);        /* (2 .. 8 s dark) */
+        }
+        if (std::abs(want - light) > 0.01f) {
+            light = want;
+            again = true;
+        }
+        if (again)
+            repaint();
     }
 
 private:
@@ -1596,6 +1622,16 @@ private:
         /* the needle comes up from under the face's lower edge: a dark slot there */
         g.setGradientFill(ColourGradient(Colour(0xff2a221a), piv.x, f.getBottom() - 4.0f, Colour(0xff0e0c0a), piv.x, f.getBottom(), false));
         g.fillRect(Rectangle<float>(f.getWidth() * 0.5f, 3.0f).withCentre({piv.x, f.getBottom() - 1.5f}));
+        /* the needle's broken-off end, lying at the bottom of the case */
+        {
+            const Point<float> p0(f.getX() + f.getWidth() * 0.18f, f.getBottom() - 3.5f), p1(f.getX() + f.getWidth() * 0.47f, f.getBottom() - 6.5f);
+            g.setColour(Colours::black.withAlpha(0.3f));
+            g.drawLine({p0.translated(0.8f, 1.0f), p1.translated(0.8f, 1.0f)}, 1.5f);
+            g.setColour(Colour(0xff151210));
+            g.drawLine({p0, p1}, 1.2f);
+            g.setColour(Colour(0xffb0221a));
+            g.drawLine({p1 + (p0 - p1) * 0.2f, p1}, 1.3f);
+        }
         /* inner shadow of the bezel on the face */
         g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.45f), f.getX(), f.getY(), Colours::transparentBlack, f.getX(), f.getY() + 6.0f, false));
         g.fillRect(f.withHeight(6.0f));
@@ -1618,21 +1654,60 @@ private:
             g.setColour(Colour(0xffd8d0bc).withAlpha(0.25f + 0.3f * r.nextFloat()));
             g.fillEllipse(x, r.nextFloat() * f.getHeight(), 0.6f + r.nextFloat(), 0.6f + r.nextFloat());
         }
-        {                                                               /* a crack from a corner */
-            Path c;
-            Point<float> p(f.getWidth() - 1.0f, 2.0f);
-            c.startNewSubPath(p);
-            for (int k = 0; k < 5; k++) {
-                p += Point<float>(-4.0f - r.nextFloat() * 6.0f, 2.0f + r.nextFloat() * 4.0f);
-                c.lineTo(p);
+        {                                                               /* shattered: cracks running out from a blow */
+            const Point<float> hit(f.getWidth() * 0.66f, f.getHeight() * 0.38f);
+            Path c, ring;
+            for (int k = 0; k < 11; k++) {
+                const float an = (float)k / 11.0f * 6.2832f + r.nextFloat() * 0.4f;
+                Point<float> p = hit;
+                c.startNewSubPath(p);
+                for (int st = 0; st < 9; st++) {
+                    const float a2 = an + (r.nextFloat() - 0.5f) * 0.5f;
+                    p += Point<float>(std::cos(a2), std::sin(a2)) * (4.0f + r.nextFloat() * 7.0f);
+                    c.lineTo(p);
+                }
             }
-            g.setColour(Colours::white.withAlpha(0.35f));
-            g.strokePath(c, PathStrokeType(0.5f));
+            for (float rr : {5.0f, 11.0f, 19.0f}) {                     /* the rings between the spokes, broken */
+                for (int k = 0; k < 11; k++) {
+                    if (r.nextFloat() < 0.4f)
+                        continue;
+                    const float a0 = (float)k / 11.0f * 6.2832f, a1 = a0 + 0.57f;
+                    const float q = rr * (0.85f + 0.3f * r.nextFloat());
+                    ring.startNewSubPath(hit + Point<float>(std::cos(a0), std::sin(a0)) * q);
+                    ring.lineTo(hit + Point<float>(std::cos(a1), std::sin(a1)) * q * (0.9f + 0.2f * r.nextFloat()));
+                }
+            }
+            /* a shard gone: the hole darker, its edges bright */
+            Path hole;
+            hole.startNewSubPath(hit);
+            hole.lineTo(hit + Point<float>(4.0f, -5.0f));
+            hole.lineTo(hit + Point<float>(11.0f, -3.5f));
+            hole.lineTo(hit + Point<float>(13.0f, 2.0f));
+            hole.lineTo(hit + Point<float>(8.5f, 4.0f));
+            hole.lineTo(hit + Point<float>(5.0f, 9.0f));
+            hole.lineTo(hit + Point<float>(2.0f, 3.0f));
+            hole.closeSubPath();
+            g.setColour(Colours::black.withAlpha(0.35f));
+            g.fillPath(hole);
+            g.setColour(Colours::black.withAlpha(0.5f));
+            g.strokePath(c, PathStrokeType(0.9f));
+            g.strokePath(ring, PathStrokeType(0.8f));
+            g.setColour(Colours::white.withAlpha(0.32f));
+            g.strokePath(c, PathStrokeType(0.4f), AffineTransform::translation(0.3f, -0.3f));
+            g.setColour(Colours::white.withAlpha(0.24f));
+            g.strokePath(ring, PathStrokeType(0.35f), AffineTransform::translation(0.3f, -0.3f));
+            g.setColour(Colours::white.withAlpha(0.45f));
+            g.strokePath(hole, PathStrokeType(0.5f));
+            g.setColour(Colours::white.withAlpha(0.25f));
+            g.fillEllipse(Rectangle<float>(3.0f, 3.0f).withCentre(hit));
         }
     }
     Panel &pn;
     Image face, glass;
-    float shown = 0.0f, target = 0.0f;
+    float shown = 0.0f, target = 0.0f, light = 0.0f;
+    int wait = 40, burst = 0;
+    bool steady = false;
+    Random rnd {1313};
 };
 } // namespace
 
