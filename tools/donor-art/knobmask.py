@@ -4,7 +4,7 @@ import sys, numpy as np, cv2
 a = cv2.imread(sys.argv[1]); h = a.shape[0]; n = a.shape[1] // h
 f = np.median(np.stack([a[:, i * h:(i + 1) * h] for i in range(n)]), 0).astype(np.uint8)
 g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
-c = cv2.HoughCircles(cv2.GaussianBlur(g, (5, 5), 1.2), cv2.HOUGH_GRADIENT, 1, h, param1=80, param2=20, minRadius=int(h * 0.22), maxRadius=int(h * 0.36))
+c = cv2.HoughCircles(cv2.GaussianBlur(g, (5, 5), 1.2), cv2.HOUGH_GRADIENT, 1, h, param1=80, param2=20, minRadius=int(h * float(__import__("os").environ.get("RMIN", "0.26"))), maxRadius=int(h * 0.36))
 cx, cy, r = c[0][0]
 r += h / 128 * 1.0
 S = 4; m = np.zeros((h * S, h * S), np.uint8)
