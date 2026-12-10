@@ -5,9 +5,17 @@
  * the lab's years on top of everything: grime that gathers at the edges, scratches, rust. */
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <memory>
 
 namespace dart
 {
+/* keeps the loaded art alive while an editor is open (the art is shared between editors and freed with the last) */
+struct Keep {
+    Keep();
+    ~Keep();
+    std::shared_ptr<void> holder;
+};
+
 enum Id { P6, TG, PP, K37, DU, SC, SOL, F5, AR, DF, HK, TZ, LAB, SOX, NART };   /* SOX: SOLARIUM-23A's effector */
 
 /* the knob of donor `id` at position v (0..1), its body filling `r`; `variant` picks one of the donor's knobs (each

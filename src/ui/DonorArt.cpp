@@ -5,6 +5,7 @@
 #include <cmath>
 #include <mutex>
 #include <vector>
+#include <thread>
 
 namespace dart
 {
@@ -103,6 +104,9 @@ struct Store {
 
 } // namespace
 
+Keep::Keep() : holder(std::make_shared<juce::SharedResourcePointer<Store>>()) {}
+Keep::~Keep() = default;
+
 bool hasKnobs(int id)
 {
     juce::SharedResourcePointer<Store> st;
@@ -176,7 +180,8 @@ juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> pa
         }
     };
     const float PW = panel.getWidth(), PH = panel.getHeight();
-    for (int y = 0; y < H; y++) {
+    auto rows = [&](int y0, int y1) {
+    for (int y = y0; y < y1; y++) {
         const float ly = ((float)y + 0.5f) / scale;
         juce::uint8 *row = ob.getLinePointer(y);
         for (int x = 0; x < W; x++) {
@@ -223,6 +228,15 @@ juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> pa
             o[0] = (juce::uint8)juce::jlimit(0, 255, (int)c[2]);
         }
     }
+    };
+    /* all cores: a part is a few million pixels at a large window */
+    const int n = juce::jlimit(1, 8, (int)std::thread::hardware_concurrency());
+    std::vector<std::thread> pool;
+    for (int t = 1; t < n; t++)
+        pool.emplace_back(rows, H * t / n, H * (t + 1) / n);
+    rows(0, H / n);
+    for (auto &th : pool)
+        th.join();
     return out;
 }
 } // namespace dart
