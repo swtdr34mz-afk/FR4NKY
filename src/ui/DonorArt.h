@@ -16,7 +16,7 @@ struct Keep {
     std::shared_ptr<void> holder;
 };
 
-enum Id { P6, TG, PP, K37, DU, SC, SOL, F5, AR, DF, HK, TZ, LAB, SOX, DRO, FK, NART };   /* SOX: SOLARIUM-23A's effector */
+enum Id { P6, TG, PP, K37, DU, SC, SOL, F5, AR, DF, HK, TZ, LAB, SOX, DRO, FK, PCB, NART };   /* PCB: the lab's old circuit board (under the parts) */   /* SOX: SOLARIUM-23A's effector */
 
 /* the knob of donor `id` at position v (0..1), its body filling `r`; `variant` picks one of the donor's knobs (each
  * worn its own way), `twist` turns it a hair (radians) so no two sit alike */

@@ -3,7 +3,7 @@
 ## Unreleased
 - New DRONE part: a whole drone engine that runs by itself under what you play: DROHNE, SOLARIUM-23A's drones or FIKH-ST, each with all its programs (PROGRAM, RUN, PITCH, TONE, MOTION, LEVEL); it goes through the lab's effects with the voices
 - The effects can change places: the arrows under each one move it along the chain (DIST before or after DELAY, and so on); the sound follows the order on the panel
-- Empty slots show what the part was plugged into: the socket, the back plate, the lab's cables hanging out
+- Empty slots show what the part was plugged into: the socket, the lab's old corroded circuit board, its cables hanging out; the same board shows between the parts and under the broken corners, and each part sits on its own board edge
 - Each staple, each broken corner, each cobweb remnant its own; the donor's colour glows evenly from under each part; dust round every knob, every knob worn its own way
 - New TOUCH PLATES part: SOLARIUM-23A's twelve brass plates play its VCO A and B (press low on a plate for a firm touch, slide across them); MIDI channel 2 plays them too
 - [major] First test version: oscillators, filters, poly mod, pan spread, the mod section and the whole effect chain from eleven swtdr34mz plugins in one lab

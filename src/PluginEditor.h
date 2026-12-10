@@ -78,7 +78,7 @@ public:
         float dx, dy;
     };
     std::vector<Broken> brokenCorners() const;
-    static void brokenCorner(juce::Graphics &, const Broken &);
+    void brokenCorner(juce::Graphics &, const Broken &);
     /* where it sparks from under the parts */
     std::vector<juce::Point<float>> sparkPoints() const;
 
@@ -92,7 +92,8 @@ private:
     juce::SharedResourcePointer<rvui::UiResources> res;
     rvui::Look look;
     juce::Image background;
-    dart::Keep art;                                    /* the donors' knobs and surfaces, loaded once */
+    dart::Keep art;
+    float bgScale = 1.0f;                              /* (the scale the panel is being drawn at) */                                    /* the donors' knobs and surfaces, loaded once */
     std::map<juce::String, juce::Image> materials;   /* each part's surface, per donor and scale */
     float backgroundScale = 0.0f;
     float slotWas[fk::NP] = {};

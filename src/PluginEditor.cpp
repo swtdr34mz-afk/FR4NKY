@@ -949,6 +949,14 @@ void Fr4nkyPanel::brokenCorner(Graphics &g, const Broken &b)
     const Colour glow(GLOW[rnd.nextInt(4)]);
     g.setColour(Colour(0xff050506));
     g.fillPath(hole);
+    {                                               /* the board under it, in the dark */
+        Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(hole);
+        g.setOpacity(1.0f);
+        g.drawImage(materialOf(-2, dart::PCB, bgScale, 1.2f), Rectangle<float>(0, 0, (float)W, (float)H), RectanglePlacement::stretchToFit);
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.fillPath(hole);
+    }
     static const uint32_t WIRE[] = {0xffd8641e, 0xffd2498a, 0xff2fa7c9, 0xffd9b22a, 0xffa82a20, 0xff3f8f3a, 0xff262626, 0xff7a3fb0};
     const int wires = 2 + rnd.nextInt(4);
     std::vector<std::pair<Path, int>> out;      /* the cables that come out over the chassis */
@@ -1686,13 +1694,13 @@ void cobweb(Graphics &g, Point<float> corner, float size, float a0, float a1, in
 const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
 {
     const float s = jlimit(0.5f, 6.0f, sc);
-    auto key = String(m) + ":" + String(art) + ":" + String(s, 2) + ":" + String((int)(m >= 0 ? moduleRect(m).getX() : 0));
+    auto key = String(m) + ":" + String(art) + ":" + String(s, 2) + ":" + String((int)(m >= 1000 ? moduleRect(m - 1000).getX() : m >= 0 ? moduleRect(m).getX() : 0));
     auto it = materials.find(key);
     if (it != materials.end())
         return it->second;
     if (materials.size() > 48)
         materials.clear();
-    auto r = m >= 0 ? moduleRect(m) : (m == -1 ? Rectangle<float>(12, 8, (float)W - 24.0f, 68) : Rectangle<float>(0, 0, (float)W, (float)H));
+    auto r = m >= 1000 ? moduleRect(m - 1000) : m >= 0 ? moduleRect(m) : (m == -1 ? Rectangle<float>(12, 8, (float)W - 24.0f, 68) : Rectangle<float>(0, 0, (float)W, (float)H));
     return materials[key] = dart::material(art, r, {0, 0, (float)W, (float)H}, s, 31 + m * 7 + art * 101, wear);
 }
 
@@ -1706,6 +1714,12 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     /* its shadow on the chassis, then the plate */
     g.setColour(Colours::black.withAlpha(0.55f));
     g.fillRoundedRectangle(r.translated(2.0f, 4.0f).expanded(1.0f), 7.0f);
+    if (!empty) {                                    /* the board it is built on: its green edge under the plate, copper at the cut */
+        g.setColour(Colour(0xff26402c));
+        g.fillRoundedRectangle(r.translated(1.6f, 2.6f), 6.0f);
+        g.setColour(Colour(0xff9a6a3a).withAlpha(0.55f));
+        g.drawRoundedRectangle(r.translated(1.6f, 2.6f).reduced(0.4f), 6.0f, 0.6f);
+    }
     if (empty) {
         /* an empty slot: the part pulled out, what it was plugged into left behind: the rusty back plate, the
          * mounting rails, the socket, the lab's cables hanging out of it (each slot its own tangle) */
@@ -1715,18 +1729,11 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         {
             Graphics::ScopedSaveState ss(g);
             g.reduceClipRegion(r.reduced(3.0f).toNearestInt());
-            /* the back plate: perforated, rust bleeding from the holes */
-            for (float y = r.getY() + 46.0f; y < r.getBottom() - 10.0f; y += 11.0f)
-                for (float x = r.getX() + 20.0f + (std::fmod(y, 22.0f) < 11.0f ? 5.5f : 0.0f); x < r.getRight() - 16.0f; x += 11.0f) {
-                    g.setColour(Colour(0xff1b1c1d));
-                    g.fillEllipse(x - 2.6f, y - 2.6f, 5.2f, 5.2f);
-                    g.setColour(Colours::black);
-                    g.fillEllipse(x - 1.8f, y - 1.6f, 3.6f, 3.6f);
-                    if (er.nextFloat() < 0.12f) {
-                        g.setGradientFill(ColourGradient(Colour(0xff5a2e12).withAlpha(0.4f), x, y + 2.0f, Colours::transparentBlack, x, y + 12.0f, false));
-                        g.fillRect(x - 1.0f, y + 2.0f, 2.0f, 10.0f);
-                    }
-                }
+            /* what is under it: the lab's old board, corroded, burnt, dusty */
+            g.setOpacity(1.0f);
+            g.drawImage(materialOf(1000 + m, dart::PCB, sc, 1.2f), r, RectanglePlacement::stretchToFit);
+            g.setColour(Colours::black.withAlpha(0.12f));
+            g.fillRect(r);
             /* the light of the lab's tubes from below, green, dim */
             g.setGradientFill(ColourGradient(Colour(0xff6aff9a).withAlpha(0.10f + 0.06f * er.nextFloat()), r.getCentreX(), r.getBottom(),
                                              Colours::transparentBlack, r.getCentreX(), r.getBottom() - r.getHeight() * 0.7f, false));
@@ -1919,8 +1926,9 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     const auto face = Rectangle<float>(0, 0, (float)W, (float)H);
     /* the chassis: gunmetal, decades in the lab */
     g.setOpacity(1.0f);
-    g.drawImage(materialOf(-2, dart::LAB, sc, 1.35f), face, RectanglePlacement::stretchToFit);
-    g.setColour(Colours::black.withAlpha(0.35f));
+    bgScale = sc;
+    g.drawImage(materialOf(-2, dart::PCB, sc, 1.2f), face, RectanglePlacement::stretchToFit);
+    g.setColour(Colours::black.withAlpha(0.45f));
     g.fillRect(face);
     /* the header: one steel plate over the whole width, the name stamped big and polished, the presets in the
      * middle, a cooling grille at the right */

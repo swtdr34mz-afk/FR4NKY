@@ -11,9 +11,9 @@ namespace dart
 {
 namespace
 {
-const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX", "DRO", "FK"};
+const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX", "DRO", "FK", "PCB"};
 /* whose knobs: the lab's own parts wear PROBLEM 6's */
-const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK"};
+const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
 /* each donor's knob travel (degrees, end to end) */
 const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
 
@@ -189,7 +189,8 @@ juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> pa
             const float lx = ((float)x + 0.5f) / scale;
             float c[3];
             if (hasSurf) {
-                int sx = ((int)(lx * 2.0f) + ox) % SW, sy = ((int)(ly * 2.0f) + oy) % SH;
+                const float dens = id == PCB ? 1.0f : 2.0f;   /* (the board's parts are drawn life-size) */
+                int sx = ((int)(lx * dens) + ox) % SW, sy = ((int)(ly * dens) + oy) % SH;
                 const juce::uint8 *p = sb->getPixelPointer(sx, sy);
                 c[0] = p[2], c[1] = p[1], c[2] = p[0];
             } else {
