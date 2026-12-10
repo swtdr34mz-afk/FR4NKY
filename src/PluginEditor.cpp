@@ -216,7 +216,7 @@ void spreadLayout()
     for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
         GROUP_Y[gi] = GROUPS[gi].y;
     for (int m = 0; m < Panel::NMODULE; m++) {
-        if (m == Panel::M_PL || m == Panel::M_FLT)   /* (the plates and the filter: laid out by hand) */
+        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH)   /* (laid out by hand: the plates, the filter, the chorus) */
             continue;
         std::vector<CDef *> cs;
         for (auto &d : CTRL)
@@ -1561,25 +1561,49 @@ Fr4nkyPanel::~Fr4nkyPanel()
     setLookAndFeel(nullptr);
 }
 
-/* a control's x on its part: DRIVE moves to the middle when it has no neighbour (a donor without POST DRIVE/STEREO) */
-static float xOf(const Panel &pn, const CDef &d)
+/* a control's place on its part where the donor changes the layout: FILTER's DRIVE in the middle when it is alone;
+ * the CHORUS laid out for what its donor has (PROBLEM 6 and F1VE: three knobs, PIPAPO: two choices and four knobs) */
+struct Geo {
+    float x, y, size;
+};
+static Geo geoOf(const Panel &pn, const CDef &d)
 {
     if (d.param == F_DRIVE) {
         const int f = fltSrc((int)pn.proc.value(FLT_SRC));
         if (f != S_PP && f != S_AR)
-            return 450.0f;
+            return {450.0f, d.y, d.size};
     }
-    return d.x;
+    if (d.mod == Panel::M_CH) {
+        const int c = (int)pn.proc.value(CH_SRC);
+        if (c == 2 || c == 3)
+            switch (d.param) {
+            case CH_RATE: return {72.0f, 104.0f, 64.0f};
+            case CH_DEPTH: return {168.0f, 104.0f, 64.0f};
+            case CH_MIX: return {120.0f, 196.0f, 64.0f};
+            default: break;
+            }
+        switch (d.param) {                           /* PIPAPO's */
+        case CH_TYPE: return {64.0f, 76.0f, 24.0f};
+        case CH_MODE: return {172.0f, 76.0f, 24.0f};
+        case CH_RATE: return {52.0f, 140.0f, 52.0f};
+        case CH_DEPTH: return {120.0f, 140.0f, 52.0f};
+        case CH_FB: return {188.0f, 140.0f, 52.0f};
+        case CH_MIX: return {120.0f, 212.0f, 52.0f};
+        default: break;
+        }
+    }
+    return {d.x, d.y, d.size};
 }
 
 static Rectangle<float> boundsOf(const Panel &pn, const CDef &d)
 {
     auto mr = pn.moduleRect(d.mod);
-    const float cx = mr.getX() + xOf(pn, d), cy = mr.getY() + d.y;
+    const auto gm = geoOf(pn, d);
+    const float cx = mr.getX() + gm.x, cy = mr.getY() + gm.y;
     switch (d.kind) {
-    case CK_KNOB: return Rectangle<float>(d.size, d.size).withCentre({cx, cy});
-    case CK_BTN: return Rectangle<float>(d.size * 1.5f, d.size).withCentre({cx, cy});
-    default: return Rectangle<float>(d.w, d.size).withCentre({cx, cy});
+    case CK_KNOB: return Rectangle<float>(gm.size, gm.size).withCentre({cx, cy});
+    case CK_BTN: return Rectangle<float>(gm.size * 1.5f, gm.size).withCentre({cx, cy});
+    default: return Rectangle<float>(d.w, gm.size).withCentre({cx, cy});
     }
 }
 
@@ -2231,16 +2255,17 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         const int fsrc = fltSrc((int)proc.value(FLT_SRC));
         if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
             continue;
-        float cx = r.getX() + xOf(*this, d), cy = r.getY() + d.y;
-        float fs = d.size >= 60 ? 13.5f : (d.size >= 44 ? 13.0f : 12.0f);
+        const auto gm = geoOf(*this, d);
+        float cx = r.getX() + gm.x, cy = r.getY() + gm.y;
+        float fs = gm.size >= 60 ? 13.5f : (gm.size >= 44 ? 13.0f : 12.0f);
         g.setFont(rvui::font(Face::label, fs));
         Rectangle<float> lr;
         if (d.kind == CK_KNOB)
-            lr = Rectangle<float>(110.0f, 16.0f).withCentre({cx, cy + d.size * 0.5f + 6.0f});
+            lr = Rectangle<float>(110.0f, 16.0f).withCentre({cx, cy + gm.size * 0.5f + 6.0f});
         else if (d.kind == CK_BTN)
-            lr = Rectangle<float>(80.0f, 15.0f).withCentre({cx, cy + d.size * 0.5f + 9.0f});
+            lr = Rectangle<float>(80.0f, 15.0f).withCentre({cx, cy + gm.size * 0.5f + 9.0f});
         else
-            lr = Rectangle<float>(d.w, 15.0f).withCentre({cx, cy - d.size * 0.5f - 9.0f});
+            lr = Rectangle<float>(d.w, 15.0f).withCentre({cx, cy - gm.size * 0.5f - 9.0f});
         g.drawFittedText(lb, lr.toNearestInt(), Justification::centred, 1, 0.85f);
     }
     /* the groups' names */
