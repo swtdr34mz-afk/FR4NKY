@@ -3,11 +3,11 @@
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 /* The lab's loot: some parts are locked until they are earned by working with the instrument.
  *
- *   5 different parts fitted      -> DROHNE (DRONE slot)
- *   5 presets saved               -> KONSEQUENT 73's filter
- *   10 presets saved              -> YR-1998's oscillators
- *   10 minutes on one patch       -> TIMEZONE (REVERB slot)
- *   20 minutes in the lab         -> FIKH-ST (DRONE slot)
+ *   3 different parts fitted      -> DROHNE (DRONE slot)
+ *   2 presets saved               -> KONSEQUENT 73's filter
+ *   5 presets saved               -> YR-1998's oscillators
+ *   5 minutes on one patch        -> TIMEZONE (REVERB slot)
+ *   10 minutes in the lab         -> FIKH-ST (DRONE slot)
  *
  * Kept on this computer (one file for every instance and project). Locking only stops a part being chosen from its
  * slot's menu: a preset or project that already holds it plays as it always did. Message thread only. */
@@ -46,11 +46,11 @@ public:
     juce::String progress(int i) const
     {
         switch (i) {
-        case 0: return juce::String(juce::jmin(5, used.size())) + " / 5";
-        case 1: return juce::String(juce::jmin(5, saved)) + " / 5";
-        case 2: return juce::String(juce::jmin(10, saved)) + " / 10";
-        case 3: return juce::String(juce::jmin(10, (int)(bestPatch / 60.0))) + " / 10 min";
-        default: return juce::String(juce::jmin(20, (int)(total / 60.0))) + " / 20 min";
+        case 0: return juce::String(juce::jmin(3, used.size())) + " / 3";
+        case 1: return juce::String(juce::jmin(2, saved)) + " / 2";
+        case 2: return juce::String(juce::jmin(5, saved)) + " / 5";
+        case 3: return juce::String(juce::jmin(5, (int)(bestPatch / 60.0))) + " / 5 min";
+        default: return juce::String(juce::jmin(10, (int)(total / 60.0))) + " / 10 min";
         }
     }
 
@@ -88,7 +88,7 @@ public:
 private:
     void check()
     {
-        const bool now[N] = {used.size() >= 5, saved >= 5, saved >= 10, bestPatch >= 600.0, total >= 1200.0};
+        const bool now[N] = {used.size() >= 3, saved >= 2, saved >= 5, bestPatch >= 300.0, total >= 600.0};
         bool any = false;
         for (int i = 0; i < N; i++)
             if (now[i] && !has(i)) {

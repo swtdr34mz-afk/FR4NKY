@@ -7,11 +7,11 @@
 /* the lab's loot (src/Loot.h): what unlocks what */
 const fk::Loot::Prize &fk::Loot::prize(int i)
 {
-    static const Prize P[N] = {{fk::DR_SRC, fk::DR_DROHNE, "DROHNE", "fit 5 different parts"},
-                               {fk::FLT_SRC, 3, "KONSEQUENT 73 FILTER", "save 5 presets"},
-                               {fk::OSC_SRC, 5, "YR-1998 OSCILLATORS", "save 10 presets"},
-                               {fk::RV_SRC, 3, "TIMEZONE", "10 minutes on one patch"},
-                               {fk::DR_SRC, fk::DR_FIKH, "FIKH-ST", "20 minutes in the lab"}};
+    static const Prize P[N] = {{fk::DR_SRC, fk::DR_DROHNE, "DROHNE", "fit 3 different parts"},
+                               {fk::FLT_SRC, 3, "KONSEQUENT 73 FILTER", "save 2 presets"},
+                               {fk::OSC_SRC, 5, "YR-1998 OSCILLATORS", "save 5 presets"},
+                               {fk::RV_SRC, 3, "TIMEZONE", "5 minutes on one patch"},
+                               {fk::DR_SRC, fk::DR_FIKH, "FIKH-ST", "10 minutes in the lab"}};
     return P[juce::jlimit(0, N - 1, i)];
 }
 
