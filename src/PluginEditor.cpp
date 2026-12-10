@@ -149,6 +149,19 @@ const CDef CTRL[] = {
     {MS_RESP, Panel::M_MS, 50, 204, 22, CK_SEL, "RESPONSE", 76},
     {MS_BLEND, Panel::M_MS, 120, 204, 40, CK_KNOB, "BLEND"},
     {MS_DJ, Panel::M_MS, 192, 200, 54, CK_KNOB, "DJ FILTER", 0, true},
+    /* DRONE */
+    {DR_PROG, Panel::M_DR, 160, 66, 28, CK_SEL, "PROGRAM", 240},
+    {DR_RUN, Panel::M_DR, 340, 64, 30, CK_BTN, "RUN"},
+    {DR_PITCH, Panel::M_DR, 70, 158, 62, CK_KNOB, "PITCH", 0, true},
+    {DR_TONE, Panel::M_DR, 200, 158, 62, CK_KNOB, "TONE", 0, true},
+    {DR_MOTION, Panel::M_DR, 330, 158, 62, CK_KNOB, "MOTION", 0, true},
+    {DR_LEVEL, Panel::M_DR, 470, 150, 76, CK_KNOB, "LEVEL"},
+    /* TOUCH PLATES */
+    {PL_OCT, Panel::M_PL, 790, 52, 26, CK_SEL, "OCTAVE", 90},
+    {PL_WAVE_A, Panel::M_PL, 870, 66, 46, CK_KNOB, "WAVE A"},
+    {PL_WAVE_B, Panel::M_PL, 940, 66, 46, CK_KNOB, "WAVE B"},
+    {PL_REL, Panel::M_PL, 870, 160, 46, CK_KNOB, "RELEASE"},
+    {PL_LEVEL, Panel::M_PL, 940, 160, 46, CK_KNOB, "LEVEL"},
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
 
@@ -189,7 +202,20 @@ public:
         const float twist = ((float)((h * 37) % 41) / 41.0f - 0.5f) * 0.07f;
         auto body = getLocalBounds().toFloat();
         body = body.withSizeKeepingCentre(body.getWidth() * BODY, body.getWidth() * BODY);
-        if (!dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60, twist))
+        const bool photo = dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60, twist);
+        if (photo) {                                 /* its own years: a little lighter or darker, grime in the skirt's low side */
+            Random wr(h * 13 + 7);
+            const auto cap = body.reduced(body.getWidth() * 0.08f);
+            const float tone = (wr.nextFloat() - 0.5f) * 0.12f;
+            g.setColour((tone > 0 ? Colours::white : Colours::black).withAlpha(std::abs(tone)));
+            g.fillEllipse(cap);
+            Path grime;
+            const float a0 = 1.9f + wr.nextFloat() * 0.8f, a1 = a0 + 0.8f + wr.nextFloat() * 1.2f;
+            grime.addCentredArc(cap.getCentreX(), cap.getCentreY(), cap.getWidth() * 0.47f, cap.getHeight() * 0.47f, 0.0f, a0, a1, true);
+            g.setColour(Colour(0xff1a140c).withAlpha(0.18f + 0.15f * wr.nextFloat()));
+            g.strokePath(grime, PathStrokeType(cap.getWidth() * 0.06f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
+        if (!photo)
             rvart::knobPointer(g, capOf(getLocalBounds().toFloat()), jlimit(0.0f, 1.0f, shown), 2.4f / MathConstants<float>::pi,
                                st.knob, 1 + h);
     }
@@ -315,6 +341,10 @@ public:
             return filterTypeName(fltSrc((int)pn.proc.value(FLT_SRC)), (int)v);
         if (def.param == O_OCT)
             return (v > 0 ? "+" : "") + String((int)v) + " OCT";
+        if (def.param == DR_PROG)
+            return droneProgName((int)pn.proc.value(DR_SRC), (int)v);
+        if (def.param == PL_OCT)
+            return "C" + String((int)v);
         if (auto *c = dynamic_cast<AudioParameterChoice *>(pn.proc.param(def.param)))
             return c->getCurrentChoiceName();
         return String((int)v);
@@ -358,6 +388,8 @@ public:
         int n = (int)(i.hi - i.lo) + 1;
         if (def.param == F_TYPE)
             n = filterTypeCount(fltSrc((int)pn.proc.value(FLT_SRC)));
+        if (def.param == DR_PROG)
+            n = droneProgCount((int)pn.proc.value(DR_SRC));
         for (int k = 0; k < n; k++) {
             int v = (int)i.lo + k;
             String name;
@@ -365,6 +397,10 @@ public:
                 name = filterTypeName(fltSrc((int)pn.proc.value(FLT_SRC)), k);
             else if (def.param == O_OCT)
                 name = (v > 0 ? "+" : "") + String(v);
+            else if (def.param == DR_PROG)
+                name = droneProgName((int)pn.proc.value(DR_SRC), k);
+            else if (def.param == PL_OCT)
+                name = "C" + String(v);
             else if (auto *c = dynamic_cast<AudioParameterChoice *>(p))
                 name = c->choices[k];
             else
@@ -383,6 +419,8 @@ public:
         int hi = (int)i.hi;
         if (def.param == F_TYPE)
             hi = filterTypeCount(fltSrc((int)pn.proc.value(FLT_SRC))) - 1;
+        if (def.param == DR_PROG)
+            hi = droneProgCount((int)pn.proc.value(DR_SRC)) - 1;
         int v = jlimit((int)i.lo, hi, (int)pn.proc.value(def.param) + (w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0));
         pn.proc.setValue(def.param, (float)v);
     }
@@ -391,6 +429,109 @@ public:
 
 private:
     String shown;
+};
+
+
+/* ------------------------------------------- SOLARIUM-23A's touch plates: twelve brass plates on its VCO A and B --- */
+class TouchPlates : public Component, public Panel::Live
+{
+public:
+    TouchPlates(Panel &p) : pn(p) { setMouseCursor(MouseCursor::PointingHandCursor); }
+    /* the plates in a gentle wave, like on the SOLARIUM, room for their notes below */
+    Rectangle<float> plate(int i) const
+    {
+        auto r = getLocalBounds().toFloat().reduced(6.0f, 4.0f).withTrimmedBottom(18.0f);
+        const float w = r.getWidth() / 12.0f;
+        static const float H[12] = {0.62f, 0.74f, 0.88f, 0.74f, 0.64f, 0.56f, 0.56f, 0.64f, 0.74f, 0.88f, 0.74f, 0.62f};
+        auto p = Rectangle<float>(r.getX() + w * (float)i, r.getY(), w, r.getHeight()).reduced(w * 0.14f, 0.0f);
+        const float h = r.getHeight() * H[i];
+        return p.withHeight(h).withY(r.getBottom() - h - (r.getHeight() - h) * 0.5f);
+    }
+    int plateAt(Point<float> p) const
+    {
+        for (int i = 0; i < 12; i++)
+            if (plate(i).expanded(3.0f, 6.0f).contains(p))
+                return i;
+        return -1;
+    }
+    void paint(Graphics &g) override
+    {
+        static const char *const NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+        const unsigned down = pn.proc.stage2().platesDown.load();
+        const int oct = (int)pn.proc.value(PL_OCT);
+        for (int i = 0; i < 12; i++) {
+            auto p = plate(i);
+            const bool lit = (down >> i) & 1u;
+            /* its shadow in the panel, then the brass: darkened with age, rubbed bright where it is touched */
+            g.setColour(Colours::black.withAlpha(0.55f));
+            g.fillRoundedRectangle(p.expanded(1.5f).translated(0.8f, 2.0f), 2.0f);
+            g.setGradientFill(ColourGradient(lit ? Colour(0xffe8c278) : Colour(0xffa98a4c), p.getX(), p.getY(),
+                                             lit ? Colour(0xffa8803a) : Colour(0xff5e4a24), p.getRight(), p.getBottom(), false));
+            g.fillRoundedRectangle(p, 1.5f);
+            g.setColour(Colour(0xfff0d89a).withAlpha(0.45f));
+            g.drawLine(p.getX() + 1.0f, p.getY() + 0.5f, p.getRight() - 1.0f, p.getY() + 0.5f, 0.8f);
+            g.drawLine(p.getX() + 0.5f, p.getY() + 1.0f, p.getX() + 0.5f, p.getBottom() - 1.0f, 0.8f);
+            g.setColour(Colour(0xff1c150a).withAlpha(0.8f));
+            g.drawLine(p.getX() + 1.0f, p.getBottom() - 0.5f, p.getRight() - 1.0f, p.getBottom() - 0.5f, 0.8f);
+            g.drawLine(p.getRight() - 0.5f, p.getY() + 1.0f, p.getRight() - 0.5f, p.getBottom() - 1.0f, 0.8f);
+            /* the thumb's polish in the middle */
+            g.setGradientFill(ColourGradient(Colours::white.withAlpha(lit ? 0.22f : 0.15f), p.getCentreX(), p.getCentreY(),
+                                             Colours::transparentWhite, p.getCentreX() + p.getWidth() * 0.8f, p.getCentreY(), true));
+            g.fillRect(p.reduced(1.0f));
+            for (float y = p.getY() + 4.0f; y < p.getBottom() - 3.0f; y += 4.0f) {   /* its grooves */
+                g.setColour(Colour(0xff1c150a).withAlpha(0.8f));
+                g.fillRect(p.getX() + 3.0f, y, p.getWidth() - 6.0f, 1.3f);
+                g.setColour(Colours::white.withAlpha(0.08f));
+                g.fillRect(p.getX() + 3.0f, y + 1.3f, p.getWidth() - 6.0f, 0.6f);
+            }
+            Random rnd(i * 77 + 5);      /* verdigris and dirt, more at the edges */
+            for (int k = 0; k < 14; k++) {
+                const bool edge = rnd.nextFloat() < 0.6f;
+                float x = p.getX() + (edge ? (rnd.nextBool() ? 1.0f : p.getWidth() - 5.0f) : rnd.nextFloat() * p.getWidth());
+                float y = p.getY() + rnd.nextFloat() * p.getHeight();
+                g.setColour((rnd.nextBool() ? Colour(0xff4f7a5c) : Colour(0xff20170c)).withAlpha(0.15f + 0.25f * rnd.nextFloat()));
+                g.fillEllipse(x, y, 2.0f + rnd.nextFloat() * 3.5f, 2.0f + rnd.nextFloat() * 3.0f);
+            }
+            /* the note it plays, printed under it */
+            g.setColour(pn.styleOf(Panel::M_PL).legend.withAlpha(0.8f));
+            g.setFont(rvui::font(Face::label, 12.0f));
+            g.drawFittedText(String(NOTE[i]) + String(oct), Rectangle<int>((int)p.getX() - 6, getHeight() - 17, (int)p.getWidth() + 12, 16),
+                             Justification::centred, 1, 0.8f);
+        }
+    }
+    void poll() override
+    {
+        const unsigned d = pn.proc.stage2().platesDown.load();
+        const int oct = (int)pn.proc.value(PL_OCT);
+        if (d != shownDown || oct != shownOct) {
+            shownDown = d, shownOct = oct;
+            repaint();
+        }
+    }
+    void press(int i, const MouseEvent &e)
+    {
+        if (i == held)
+            return;
+        auto &s = pn.proc.stage2();
+        if (held >= 0)
+            s.platesDown.fetch_and(~(1u << held));
+        held = i;
+        if (i >= 0) {
+            /* how hard: low on the plate is a firm press, the top a light one */
+            const auto p = plate(i);
+            s.plateVel[i].store(jlimit(0.3f, 1.0f, 0.4f + 0.6f * (e.position.y - p.getY()) / p.getHeight()));
+            s.platesDown.fetch_or(1u << i);
+        }
+        repaint();
+    }
+    void mouseDown(const MouseEvent &e) override { press(plateAt(e.position), e); }
+    void mouseDrag(const MouseEvent &e) override { press(plateAt(e.position), e); }   /* glide across them */
+    void mouseUp(const MouseEvent &e) override { press(-1, e); }
+    Panel &pn;
+
+private:
+    int held = -1, shownOct = -1;
+    unsigned shownDown = 0;
 };
 
 /* ------------------------------------------- a readout: what the wave knobs mean with this donor --- */
@@ -439,7 +580,7 @@ private:
 class SlotPlate : public Component
 {
 public:
-    SlotPlate(Panel &p, int m) : pn(p), mod(m)
+    SlotPlate(Panel &p, int m) : mod(m), pn(p)
     {
         setMouseCursor(MouseCursor::PointingHandCursor);
         setTitle("Donor");
@@ -474,9 +615,10 @@ public:
         });
     }
 
+    int mod;
+
 private:
     Panel &pn;
-    int mod;
     bool over = false;
 };
 
@@ -592,13 +734,25 @@ juce::Rectangle<float> Fr4nkyPanel::moduleRect(int m) const
         {20, 84, 620, 340},  {650, 84, 280, 340},  {940, 84, 680, 340},                             /* row 1 */
         {20, 434, 640, 210}, {670, 434, 210, 210}, {890, 434, 470, 210}, {1370, 434, 250, 210},    /* row 2 */
         {20, 654, 140, 266}, {170, 654, 240, 266}, {420, 654, 170, 266}, {600, 654, 260, 266},     /* row 3 */
-        {870, 654, 240, 266}, {1120, 654, 250, 266}, {1380, 654, 240, 266}};
+        {870, 654, 240, 266}, {1120, 654, 250, 266}, {1380, 654, 240, 266},
+        {20, 930, 600, 222}, {630, 930, 990, 222}};                                                  /* row 4 */
+    if (m >= M_DS && m <= M_SX) {                    /* row 3: the effects in the order they run */
+        int ord[NFXORDER];
+        fxOrder((int)proc.value(FX_ORDER), ord);
+        float x = 20.0f;
+        for (int k = 0; k < NFXORDER; k++) {
+            const int mm = M_DS + ord[k];
+            if (mm == m)
+                return {x, R[m][1], R[m][2], R[m][3]};
+            x += R[mm][2] + 10.0f;
+        }
+    }
     return {R[m][0], R[m][1], R[m][2], R[m][3]};
 }
 
 int Fr4nkyPanel::slotParam(int m) const
 {
-    static const int S[NMODULE] = {OSC_SRC, PM_SRC, FLT_SRC, -1, -1, MOD_SRC, -1, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC};
+    static const int S[NMODULE] = {OSC_SRC, PM_SRC, FLT_SRC, -1, -1, MOD_SRC, -1, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, DR_SRC, -1};
     return S[m];
 }
 
@@ -611,7 +765,8 @@ bool Fr4nkyPanel::isEmpty(int m) const
 juce::String Fr4nkyPanel::moduleTitle(int m) const
 {
     static const char *const T[NMODULE] = {"OSCILLATORS", "POLY MOD", "FILTER", "ENVELOPES", "LFO 1", "MOD", "GLOBAL",
-                                           "DIST", "CHORUS", "LO-FI", "DELAY", "REVERB", "FX", "MASTER"};
+                                           "DIST", "CHORUS", "LO-FI", "DELAY", "REVERB", "FX", "MASTER", "DRONE",
+                                           "TOUCH PLATES"};
     if (m == M_RV) {
         int rv = (int)proc.value(RV_SRC);
         return rv == 1 ? "HALL" : rv == 2 ? "PLATE" : "REVERB";
@@ -698,6 +853,15 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
     }
     case M_DS: return mk(0xff4a4c50, 0xff393b3f, legend, 0xffff8a1f, glass, rvart::BLACK, 1, "DRUMFRUIT", dart::DF);
     case M_MS: return mk(steelT, steelB, legend, 0xff4fb0ff, glass, rvart::BLACK, 1, "HEXENKESSEL", dart::HK);
+    case M_DR: {
+        const int d = (int)proc.value(DR_SRC);
+        if (d == DR_SOLARIUM)
+            return donor(S_SOL);
+        if (d == DR_FIKH)
+            return mk(steelT, steelB, legend, 0xffff2a2a, glass, rvart::BLACK, 1, "FIKH-ST", dart::FK);
+        return mk(steelT, steelB, legend, 0xff35e0ff, glass, rvart::BLACK, 1, "DROHNE", dart::DRO);
+    }
+    case M_PL: return donor(S_SOL);
     case M_RV: {
         int rv = (int)proc.value(RV_SRC);
         if (rv == 1)
@@ -717,50 +881,101 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
 std::vector<Fr4nkyPanel::Broken> Fr4nkyPanel::brokenCorners() const
 {
     auto r1 = moduleRect(M_ENV), r2 = moduleRect(M_FLT), r3 = moduleRect(M_MS);
-    return {{{r1.getRight(), r1.getBottom()}, 62.0f, -1.0f, -1.0f},
+    return {{{r1.getRight(), r1.getY()}, 52.0f, -1.0f, 1.0f},
             {{r2.getRight(), r2.getBottom()}, 56.0f, -1.0f, -1.0f},
             {{r3.getX(), r3.getBottom()}, 46.0f, 1.0f, -1.0f}};
 }
 
+/* a rubber cable, round: its shadow, its colour, the light along it; cloth-braided ones show their weave */
+static void cable(Graphics &g, const Path &p, Colour c, float w, bool braid, Random &rnd)
+{
+    g.setColour(Colours::black.withAlpha(0.6f));
+    g.strokePath(p, PathStrokeType(w + 1.4f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation(0.9f, 1.6f));
+    g.setColour(c.withMultipliedBrightness(0.55f));
+    g.strokePath(p, PathStrokeType(w + 0.6f, PathStrokeType::curved, PathStrokeType::rounded));
+    g.setColour(c);
+    g.strokePath(p, PathStrokeType(w * 0.8f, PathStrokeType::curved, PathStrokeType::rounded));
+    if (braid) {
+        Path dashed;
+        const float dl[] = {1.2f, 1.6f};
+        PathStrokeType(w * 0.75f).createDashedStroke(dashed, p, dl, 2);
+        g.setColour(c.darker(0.6f).withAlpha(0.55f));
+        g.fillPath(dashed);
+    }
+    g.setColour(Colours::white.withAlpha(0.28f + 0.15f * rnd.nextFloat()));
+    g.strokePath(p, PathStrokeType(jmax(0.6f, w * 0.22f), PathStrokeType::curved, PathStrokeType::rounded),
+                 AffineTransform::translation(-w * 0.18f, -w * 0.22f));
+}
+
+/* its torn end: the insulation cut off, the copper strands splayed */
+static void frayed(Graphics &g, Point<float> e, Point<float> dir, float w, Random &rnd)
+{
+    const int n = 3 + rnd.nextInt(4);
+    for (int i = 0; i < n; i++) {
+        const float an = std::atan2(dir.y, dir.x) + (rnd.nextFloat() - 0.5f) * 1.4f, l = 2.0f + rnd.nextFloat() * 4.5f;
+        g.setColour(Colour(0xffd08a4a).withMultipliedBrightness(0.8f + 0.4f * rnd.nextFloat()));
+        g.drawLine(e.x, e.y, e.x + std::cos(an) * l, e.y + std::sin(an) * l, 0.6f);
+    }
+    g.setColour(Colour(0xffc8874a));
+    g.fillEllipse(Rectangle<float>(w * 0.55f, w * 0.55f).withCentre(e));
+}
+
 void Fr4nkyPanel::brokenCorner(Graphics &g, const Broken &b)
 {
-    Random rnd((int)(b.corner.x * 3.0f + b.corner.y));
+    /* every break its own: how many teeth, how jagged, a crack running on, what hangs out of it, the colour of the
+     * light under it */
+    Random rnd((int)(b.corner.x * 7.0f + b.corner.y * 13.0f) + 1);
     const auto c = b.corner;
-    /* the break: from a point on one edge, jagged, to a point on the other */
+    const int n = 5 + rnd.nextInt(8);
+    const float jag = 0.1f + 0.25f * rnd.nextFloat();
+    const float bite = rnd.nextFloat() < 0.5f ? 0.25f + 0.2f * rnd.nextFloat() : 0.0f;   /* a bite out of it, or a clean cut */
     Path hole;
     hole.startNewSubPath(c.translated(b.dx * -3.0f, b.dy * -3.0f));
-    hole.lineTo(c.x + b.dx * b.size * (0.9f + 0.2f * rnd.nextFloat()), c.y - b.dy * 3.0f);
-    const int n = 7;
+    hole.lineTo(c.x + b.dx * b.size * (0.85f + 0.3f * rnd.nextFloat()), c.y - b.dy * 3.0f);
     std::vector<Point<float>> edge;
     for (int i = 1; i < n; i++) {
-        float t = (float)i / (float)n;
+        const float t = (float)i / (float)n;
         float along = b.size * (1.0f - t), across = b.size * t;
-        float j = (rnd.nextFloat() - 0.5f) * b.size * 0.22f;
-        edge.push_back({c.x + b.dx * (along + j), c.y + b.dy * (across - j * 0.5f)});
+        const float bulge = bite * b.size * std::sin(t * 3.1416f);
+        along += bulge, across += bulge;
+        const float j = (rnd.nextFloat() - 0.5f) * b.size * jag;
+        edge.push_back({c.x + b.dx * (along + j), c.y + b.dy * (across - j * 0.6f)});
     }
     for (auto &q : edge)
         hole.lineTo(q);
-    hole.lineTo(c.x - b.dx * 3.0f, c.y + b.dy * b.size * (0.9f + 0.2f * rnd.nextFloat()));
+    hole.lineTo(c.x - b.dx * 3.0f, c.y + b.dy * b.size * (0.85f + 0.3f * rnd.nextFloat()));
     hole.closeSubPath();
-    /* inside: the dark of the chassis, the blue of what sparks under it */
+    static const uint32_t GLOW[] = {0xff58c8ff, 0xff6aff9a, 0xffb27aff, 0xffff9a3a};
+    const Colour glow(GLOW[rnd.nextInt(4)]);
     g.setColour(Colour(0xff050506));
     g.fillPath(hole);
+    static const uint32_t WIRE[] = {0xffd8641e, 0xffd2498a, 0xff2fa7c9, 0xffd9b22a, 0xffa82a20, 0xff3f8f3a, 0xff262626, 0xff7a3fb0};
+    const int wires = 2 + rnd.nextInt(4);
+    std::vector<std::pair<Path, int>> out;      /* the cables that come out over the chassis */
     {
         Graphics::ScopedSaveState ss(g);
         g.reduceClipRegion(hole);
-        g.setGradientFill(ColourGradient(Colour(0xff58c8ff).withAlpha(0.35f), c.x + b.dx * b.size * 0.3f, c.y + b.dy * b.size * 0.3f,
-                                         Colours::transparentBlack, c.x + b.dx * b.size * 0.9f, c.y + b.dy * b.size * 0.9f, true));
+        g.setGradientFill(ColourGradient(glow.withAlpha(0.3f + 0.15f * rnd.nextFloat()), c.x + b.dx * b.size * 0.3f, c.y + b.dy * b.size * 0.3f,
+                                         Colours::transparentBlack, c.x + b.dx * b.size * 0.95f, c.y + b.dy * b.size * 0.95f, true));
         g.fillPath(hole);
-        static const uint32_t WIRE[] = {0xff9c2a20, 0xffd0a82a, 0xff2a5fa0};
-        for (int w = 0; w < 3; w++) {             /* torn wires */
+        for (int w = 0; w < wires; w++) {
+            const float wd = 2.0f + rnd.nextFloat() * 2.6f;
+            const Point<float> s0(c.x + b.dx * b.size * (0.08f + 0.5f * rnd.nextFloat()), c.y + b.dy * b.size * (0.08f + 0.5f * rnd.nextFloat()));
+            const bool leaves = rnd.nextFloat() < 0.45f;
+            Point<float> e = leaves ? Point<float>(c.x + b.dx * b.size * (0.9f + 0.6f * rnd.nextFloat()), c.y + b.dy * b.size * (0.9f + 0.6f * rnd.nextFloat()))
+                                    : Point<float>(c.x + b.dx * b.size * (0.2f + 0.45f * rnd.nextFloat()), c.y + b.dy * b.size * (0.2f + 0.45f * rnd.nextFloat()));
             Path p;
-            Point<float> a(c.x + b.dx * b.size * (0.25f + 0.2f * w), c.y + b.dy * 2.0f);
-            p.startNewSubPath(a);
-            p.quadraticTo(a.x + b.dx * 6.0f, c.y + b.dy * b.size * 0.4f, a.x - b.dx * 4.0f + (float)w * b.dx * 3.0f, c.y + b.dy * b.size * (0.55f + 0.1f * w));
-            g.setColour(Colour(WIRE[w]).withMultipliedBrightness(0.75f));
-            g.strokePath(p, PathStrokeType(2.2f));
-            g.setColour(Colour(0xffc8874a));
-            g.fillEllipse(Rectangle<float>(2.2f, 2.2f).withCentre(p.getPointAlongPath(p.getLength())));
+            p.startNewSubPath(s0);
+            const float loop = (rnd.nextFloat() - 0.3f) * b.size * 0.6f;
+            p.cubicTo(s0.x + b.dx * loop, s0.y - b.dy * loop * 0.4f, e.x - b.dx * loop * 0.5f, e.y + b.dy * loop, e.x, e.y);
+            const int col = rnd.nextInt(8);
+            Random r2(w * 31 + (int)c.x);
+            if (leaves)
+                out.push_back({p, col * 16 + (int)wd});
+            else {
+                cable(g, p, Colour(WIRE[col]), wd, col % 3 == 0, r2);
+                frayed(g, e, e - p.getPointAlongPath(jmax(0.0f, p.getLength() - 4.0f)), wd, r2);
+            }
         }
     }
     /* the broken edge: bright where the paint chipped off the steel, dark below */
@@ -769,13 +984,45 @@ void Fr4nkyPanel::brokenCorner(Graphics &g, const Broken &b)
     for (auto &q : edge)
         brk.lineTo(q);
     g.setColour(Colours::black.withAlpha(0.7f));
-    g.strokePath(brk, PathStrokeType(2.4f), AffineTransform::translation(b.dx * 1.2f, b.dy * 1.2f));
-    g.setColour(Colour(0xffb8bcbf).withAlpha(0.85f));
-    g.strokePath(brk, PathStrokeType(1.1f));
+    g.strokePath(brk, PathStrokeType(2.0f + rnd.nextFloat()), AffineTransform::translation(b.dx * 1.2f, b.dy * 1.2f));
+    g.setColour(Colour(0xffb8bcbf).withAlpha(0.6f + 0.3f * rnd.nextFloat()));
+    g.strokePath(brk, PathStrokeType(0.8f + 0.6f * rnd.nextFloat()));
     for (auto &q : edge) {                          /* paint flaked off along the break */
-        g.setColour(Colour(0xff8d9196).withAlpha(0.5f));
-        g.fillEllipse(Rectangle<float>(3.0f + rnd.nextFloat() * 3.0f, 2.0f + rnd.nextFloat() * 2.0f)
-                          .withCentre(q.translated(-b.dx * (2.0f + rnd.nextFloat() * 3.0f), -b.dy * (2.0f + rnd.nextFloat() * 3.0f))));
+        if (rnd.nextFloat() < 0.35f)
+            continue;
+        g.setColour(Colour(0xff8d9196).withAlpha(0.3f + 0.3f * rnd.nextFloat()));
+        g.fillEllipse(Rectangle<float>(2.0f + rnd.nextFloat() * 4.0f, 1.5f + rnd.nextFloat() * 2.5f)
+                          .withCentre(q.translated(-b.dx * (2.0f + rnd.nextFloat() * 4.0f), -b.dy * (2.0f + rnd.nextFloat() * 4.0f))));
+    }
+    if (rnd.nextFloat() < 0.6f) {                   /* a crack running on into the plate, forking */
+        auto q = edge[(size_t)rnd.nextInt((int)edge.size())];
+        float an = std::atan2(-b.dy, -b.dx) + (rnd.nextFloat() - 0.5f) * 1.2f;
+        Path crack;
+        crack.startNewSubPath(q);
+        const int segs = 4 + rnd.nextInt(4);
+        for (int k = 0; k < segs; k++) {
+            an += (rnd.nextFloat() - 0.5f) * 0.9f;
+            q += Point<float>(std::cos(an), std::sin(an)) * (4.0f + rnd.nextFloat() * 7.0f);
+            crack.lineTo(q);
+            if (rnd.nextFloat() < 0.25f) {
+                Path f;
+                f.startNewSubPath(q);
+                f.lineTo(q + Point<float>(std::cos(an + 0.8f), std::sin(an + 0.8f)) * (3.0f + rnd.nextFloat() * 5.0f));
+                g.setColour(Colours::black.withAlpha(0.6f));
+                g.strokePath(f, PathStrokeType(0.7f));
+            }
+        }
+        g.setColour(Colours::black.withAlpha(0.75f));
+        g.strokePath(crack, PathStrokeType(1.0f));
+        g.setColour(Colours::white.withAlpha(0.12f));
+        g.strokePath(crack, PathStrokeType(0.5f), AffineTransform::translation(-0.6f, -0.6f));
+    }
+    for (auto &o : out) {                          /* the ones that hang out, over the edge */
+        Random r2(o.second * 7 + 3);
+        const float wd = (float)(o.second % 16);
+        cable(g, o.first, Colour(WIRE[o.second / 16]), wd, (o.second / 16) % 3 == 0, r2);
+        const float L = o.first.getLength();
+        frayed(g, o.first.getPointAlongPath(L), o.first.getPointAlongPath(L) - o.first.getPointAlongPath(jmax(0.0f, L - 4.0f)), wd, r2);
     }
 }
 
@@ -942,21 +1189,82 @@ Fr4nkyPanel::~Fr4nkyPanel()
     setLookAndFeel(nullptr);
 }
 
+static Rectangle<float> boundsOf(const Panel &pn, const CDef &d)
+{
+    auto mr = pn.moduleRect(d.mod);
+    const float cx = mr.getX() + d.x, cy = mr.getY() + d.y;
+    switch (d.kind) {
+    case CK_KNOB: return Rectangle<float>(d.size, d.size).withCentre({cx, cy});
+    case CK_BTN: return Rectangle<float>(d.size * 1.5f, d.size).withCentre({cx, cy});
+    default: return Rectangle<float>(d.w, d.size).withCentre({cx, cy});
+    }
+}
+
+/* ------------------------------------------- the arrows under an effect: it moves one place along the chain --- */
+class FxArrow : public Component
+{
+public:
+    FxArrow(Panel &p, int m, int d) : pn(p), mod(m), dir(d) { setMouseCursor(MouseCursor::PointingHandCursor); }
+    void place()
+    {
+        auto r = pn.moduleRect(mod);
+        setBounds(Rectangle<float>(26.0f, 16.0f).withCentre({dir < 0 ? r.getX() + 32.0f : r.getRight() - 32.0f, r.getBottom() - 13.0f}).toNearestInt());
+        int ord[NFXORDER];
+        fxOrder((int)pn.proc.value(FX_ORDER), ord);
+        const int at = (int)(std::find(ord, ord + NFXORDER, mod - Panel::M_DS) - ord);
+        setVisible(at + dir >= 0 && at + dir < NFXORDER);
+    }
+    void paint(Graphics &g) override
+    {
+        auto b = getLocalBounds().toFloat().reduced(1.0f);
+        /* a small steel tab, the arrow stamped in */
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.fillRoundedRectangle(b.translated(0.6f, 1.0f), 3.0f);
+        g.setGradientFill(ColourGradient(Colour(over ? 0xff8d9298 : 0xff6c7076), 0, b.getY(), Colour(0xff3b3e42), 0, b.getBottom(), false));
+        g.fillRoundedRectangle(b, 3.0f);
+        g.setColour(Colours::white.withAlpha(0.18f));
+        g.drawHorizontalLine((int)b.getY() + 1, b.getX() + 3.0f, b.getRight() - 3.0f);
+        Path t;
+        const float cx = b.getCentreX(), cy = b.getCentreY();
+        t.addTriangle(cx + 4.5f * (float)dir, cy, cx - 3.5f * (float)dir, cy - 4.0f, cx - 3.5f * (float)dir, cy + 4.0f);
+        g.setColour(Colours::black.withAlpha(0.7f));
+        g.fillPath(t, AffineTransform::translation(0.0f, 0.8f));
+        g.setColour(Colour(0xffd8dbd2));
+        g.fillPath(t);
+    }
+    void mouseEnter(const MouseEvent &) override { over = true, repaint(); }
+    void mouseExit(const MouseEvent &) override { over = false, repaint(); }
+    void mouseUp(const MouseEvent &e) override
+    {
+        if (!getLocalBounds().contains(e.getPosition()))
+            return;
+        int ord[NFXORDER];
+        fxOrder((int)pn.proc.value(FX_ORDER), ord);
+        const int at = (int)(std::find(ord, ord + NFXORDER, mod - Panel::M_DS) - ord);
+        if (at + dir < 0 || at + dir >= NFXORDER)
+            return;
+        std::swap(ord[at], ord[at + dir]);
+        pn.proc.setValue(FX_ORDER, (float)fxOrderIndex(ord));
+    }
+
+private:
+    Panel &pn;
+    int mod, dir;
+    bool over = false;
+};
+
 void Fr4nkyPanel::layoutControls()
 {
     for (int i = 0; i < NCTRL; i++) {
         const auto &d = CTRL[i];
-        auto mr = moduleRect(d.mod);
-        float cx = mr.getX() + d.x, cy = mr.getY() + d.y;
         std::unique_ptr<Component> c;
-        Rectangle<float> b;
         switch (d.kind) {
-        case CK_KNOB: c = std::make_unique<Knob>(*this, d); b = Rectangle<float>(d.size, d.size).withCentre({cx, cy}); break;
-        case CK_BTN: c = std::make_unique<Btn>(*this, d); b = Rectangle<float>(d.size * 1.5f, d.size).withCentre({cx, cy}); break;
-        case CK_SEL: c = std::make_unique<Sel>(*this, d); b = Rectangle<float>(d.w, d.size).withCentre({cx, cy}); break;
-        default: c = std::make_unique<Readout>(*this, d); b = Rectangle<float>(d.w, d.size).withCentre({cx, cy}); break;
+        case CK_KNOB: c = std::make_unique<Knob>(*this, d); break;
+        case CK_BTN: c = std::make_unique<Btn>(*this, d); break;
+        case CK_SEL: c = std::make_unique<Sel>(*this, d); break;
+        default: c = std::make_unique<Readout>(*this, d); break;
         }
-        c->setBounds(b.toNearestInt());
+        c->setBounds(boundsOf(*this, d).toNearestInt());
         if (auto *l = dynamic_cast<Live *>(c.get()))
             live.push_back(l);
         addAndMakeVisible(*c);
@@ -969,6 +1277,22 @@ void Fr4nkyPanel::layoutControls()
             addAndMakeVisible(*c);
             owned.push_back(std::move(c));
         }
+    for (int m = M_DS; m <= M_SX; m++)
+        for (int d : {-1, 1}) {
+            auto a = std::make_unique<FxArrow>(*this, m, d);
+            a->place();
+            addAndMakeVisible(*a);
+            a->place();
+            owned.push_back(std::move(a));
+        }
+    {
+        auto tp = std::make_unique<TouchPlates>(*this);
+        auto r = moduleRect(M_PL);
+        tp->setBounds(Rectangle<float>(r.getX() + 16.0f, r.getY() + 42.0f, 720.0f, r.getHeight() - 52.0f).toNearestInt());
+        live.push_back(tp.get());
+        addAndMakeVisible(*tp);
+        owned.push_back(std::move(tp));
+    }
     auto gauge = std::make_unique<Gauge>(*this);
     gauge->setBounds(1150, 16, 120, 54);
     live.push_back(gauge.get());
@@ -989,7 +1313,7 @@ void Fr4nkyPanel::timerCallback()
 {
     /* a slot's donor changed (or a choice the drawing follows): the panel drawn again, the controls the part doesn't
      * have hidden */
-    static const int WATCH[] = {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, SX_L};
+    static const int WATCH[] = {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, SX_L, DR_SRC, FX_ORDER};
     bool changed = false;
     for (int p : WATCH)
         if (proc.value(p) != slotWas[p]) {
@@ -1014,7 +1338,14 @@ void Fr4nkyPanel::timerCallback()
             if (d->param == RV_ERA)
                 vis = vis && (int)proc.value(RV_SRC) == 3;
             c->setVisible(vis);
+            c->setBounds(boundsOf(*this, *d).toNearestInt());   /* (the effects may have moved) */
             c->repaint();
+        }
+        for (auto &c : owned) {
+            if (auto *a = dynamic_cast<FxArrow *>(c.get()))
+                a->place();
+            else if (auto *sp = dynamic_cast<SlotPlate *>(c.get()))
+                sp->setBounds(plateOf(sp->mod).toNearestInt());
         }
         redrawPanel();
     }
@@ -1083,30 +1414,53 @@ namespace
 /* a seam between two parts: the gap closed by a row of steel staples, each set by hand (a little crooked) */
 void stitches(Graphics &g, Point<float> a, Point<float> b, int seed)
 {
+    /* the seam: two plates pulled together by hand, each staple its own (size, angle, how deep it sits, galvanized,
+     * bright, rusted or copper; one pulled out, holes left) */
     Random rnd(seed);
     const float len = a.getDistanceFrom(b);
     const auto dir = (b - a) / jmax(1.0f, len);
     const Point<float> nrm(-dir.y, dir.x);
     g.setColour(Colour(0xff060607).withAlpha(0.9f));
-    g.drawLine({a, b}, 3.0f);
-    for (float t = 7.0f; t < len - 5.0f; t += 14.0f + rnd.nextFloat() * 1.5f) {
-        auto c = a + dir * t;
-        float half = 8.5f + rnd.nextFloat() * 1.0f, tilt = (rnd.nextFloat() - 0.5f) * 0.16f;
+    g.drawLine({a, b}, 2.4f + rnd.nextFloat());
+    static const uint32_t TOP[] = {0xffd9dde1, 0xffb4b8b2, 0xff9a8f80, 0xffc98f5a};   /* bright, galvanized, rusty, copper */
+    static const uint32_t LOW[] = {0xff50555a, 0xff4c4f4a, 0xff4a3220, 0xff5a3218};
+    for (float t = 6.0f + rnd.nextFloat() * 6.0f; t < len - 5.0f; t += 10.0f + rnd.nextFloat() * 12.0f) {
+        auto c = a + dir * t + nrm * ((rnd.nextFloat() - 0.5f) * 2.5f);
+        const float half = 6.0f + rnd.nextFloat() * 6.5f, tilt = (rnd.nextFloat() - 0.5f) * 0.7f;
+        const float wid = 2.0f + rnd.nextFloat() * 1.6f;
         auto d = nrm * half + dir * tilt * half;
-        /* its holes punched into both plates, its shadow, the bent wire with its two legs */
+        const int kind = rnd.nextFloat() < 0.5f ? 0 : rnd.nextFloat() < 0.5f ? 1 : rnd.nextFloat() < 0.75f ? 2 : 3;
+        /* its holes punched into both plates */
         g.setColour(Colours::black.withAlpha(0.85f));
-        g.fillEllipse(Rectangle<float>(3.4f, 3.4f).withCentre(c - d));
-        g.fillEllipse(Rectangle<float>(3.4f, 3.4f).withCentre(c + d));
-        g.setColour(Colours::black.withAlpha(0.6f));
-        g.drawLine({c - d + Point<float>(0.8f, 1.8f), c + d + Point<float>(0.8f, 1.8f)}, 3.4f);
-        float lum = 0.8f + 0.3f * rnd.nextFloat();
-        g.setGradientFill(ColourGradient(Colour(0xffd9dde1).withMultipliedBrightness(lum), c.x, c.y - 1.6f,
-                                         Colour(0xff50555a), c.x, c.y + 1.8f, false));
-        g.drawLine({c - d, c + d}, 2.8f);
-        g.setColour(Colours::white.withAlpha(0.55f * lum));
-        g.drawLine({c - d * 0.75f - Point<float>(0, 0.8f), c + d * 0.3f - Point<float>(0, 0.8f)}, 0.8f);
-        g.setColour(Colour(0xff6a3a1a).withAlpha(0.35f));       /* rust at its legs */
-        g.fillEllipse(Rectangle<float>(2.4f, 2.4f).withCentre(c - d * 0.95f));
+        g.fillEllipse(Rectangle<float>(wid + 0.8f, wid + 0.8f).withCentre(c - d));
+        g.fillEllipse(Rectangle<float>(wid + 0.8f, wid + 0.8f).withCentre(c + d));
+        if (rnd.nextFloat() < 0.08f) {           /* pulled out: only its holes and a rust ring */
+            g.setColour(Colour(0xff6a3a1a).withAlpha(0.45f));
+            g.drawEllipse(Rectangle<float>(wid + 2.5f, wid + 2.5f).withCentre(c - d), 0.8f);
+            g.drawEllipse(Rectangle<float>(wid + 2.5f, wid + 2.5f).withCentre(c + d), 0.8f);
+            continue;
+        }
+        /* its shadow, the bent wire (sometimes kinked in the middle), the light along its top */
+        Path wire;
+        const auto kink = nrm * ((rnd.nextFloat() - 0.5f) * 1.5f) + dir * (rnd.nextFloat() < 0.3f ? (rnd.nextFloat() - 0.5f) * 3.0f : 0.0f);
+        wire.startNewSubPath(c - d);
+        wire.quadraticTo(c + kink, c + d);
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.strokePath(wire, PathStrokeType(wid + 0.6f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation(0.8f, 1.7f));
+        const float lum = 0.75f + 0.35f * rnd.nextFloat();
+        g.setGradientFill(ColourGradient(Colour(TOP[kind]).withMultipliedBrightness(lum), c.x, c.y - wid * 0.6f, Colour(LOW[kind]), c.x,
+                                         c.y + wid * 0.7f, false));
+        g.strokePath(wire, PathStrokeType(wid, PathStrokeType::curved, PathStrokeType::rounded));
+        g.setColour(Colours::white.withAlpha((kind == 2 ? 0.2f : 0.5f) * lum));
+        g.drawLine({c - d * (0.5f + 0.3f * rnd.nextFloat()) - Point<float>(0, wid * 0.3f), c + d * (0.1f + 0.3f * rnd.nextFloat()) - Point<float>(0, wid * 0.3f)},
+                   0.7f);
+        if (kind == 2 || rnd.nextFloat() < 0.4f) {   /* rust at its legs, a streak run down from it */
+            g.setColour(Colour(0xff6a3a1a).withAlpha(0.3f + 0.3f * rnd.nextFloat()));
+            g.fillEllipse(Rectangle<float>(wid + 0.6f, wid + 0.6f).withCentre(c + d * 0.95f));
+            g.setGradientFill(ColourGradient(Colour(0xff5a2e12).withAlpha(0.35f), c.x, c.y + 2.0f, Colours::transparentBlack, c.x,
+                                             c.y + 8.0f + rnd.nextFloat() * 10.0f, false));
+            g.fillRect(Rectangle<float>(c.x - 0.8f, c.y + 2.0f, 1.6f, 6.0f + rnd.nextFloat() * 10.0f));
+        }
     }
 }
 
@@ -1298,37 +1652,33 @@ void sticker(Graphics &g, Rectangle<float> r, int kind, float angle, int seed)
     g.strokePath(back, PathStrokeType(0.6f));
 }
 
-/* an old cobweb across a corner: threads from the corner, the catching spiral sagging between them, a bit of dust */
+/* what is left of a cobweb after a broom went over it: a few torn threads hanging off an edge, curling, and the
+ * grey fluff caught in them */
 void cobweb(Graphics &g, Point<float> corner, float size, float a0, float a1, int seed)
 {
     Random rnd(seed);
-    const int spokes = 7;
-    std::vector<float> ang;
-    for (int i = 0; i < spokes; i++)
-        ang.push_back(a0 + (a1 - a0) * ((float)i + 0.2f * (rnd.nextFloat() - 0.5f)) / (float)(spokes - 1));
-    g.setColour(Colours::white.withAlpha(0.32f));
-    for (float a : ang) {
-        float l = size * (0.85f + 0.15f * rnd.nextFloat());
-        g.drawLine(corner.x, corner.y, corner.x + std::cos(a) * l, corner.y + std::sin(a) * l, 0.6f);
-    }
-    for (float rr = size * 0.18f; rr < size * 0.92f; rr += size * (0.11f + 0.03f * rnd.nextFloat())) {
+    const int threads = 2 + rnd.nextInt(3);
+    for (int i = 0; i < threads; i++) {
+        const float an = a0 + (a1 - a0) * (0.15f + 0.7f * rnd.nextFloat());
+        const float l = size * (0.25f + 0.45f * rnd.nextFloat());
+        Point<float> p0 = corner + Point<float>(std::cos(an), std::sin(an)) * (size * 0.05f * rnd.nextFloat());
         Path p;
-        for (int i = 0; i < spokes; i++) {
-            Point<float> q(corner.x + std::cos(ang[(size_t)i]) * rr, corner.y + std::sin(ang[(size_t)i]) * rr);
-            if (i == 0)
-                p.startNewSubPath(q);
-            else {
-                float am = 0.5f * (ang[(size_t)i] + ang[(size_t)i - 1]), sag = rr * 0.86f;
-                p.quadraticTo(corner.x + std::cos(am) * sag, corner.y + std::sin(am) * sag, q.x, q.y);
-            }
+        p.startNewSubPath(p0);
+        Point<float> q = p0;
+        const int segs = 3 + rnd.nextInt(3);
+        for (int k = 0; k < segs; k++) {          /* drifting: each bit a little down, a little curled */
+            const float aa = an + (rnd.nextFloat() - 0.5f) * 1.2f;
+            Point<float> nq = q + Point<float>(std::cos(aa), std::sin(aa) + 0.35f) * (l / (float)segs);
+            p.quadraticTo(q + (nq - q) * 0.5f + Point<float>((rnd.nextFloat() - 0.5f) * 4.0f, (rnd.nextFloat() - 0.5f) * 4.0f), nq);
+            q = nq;
         }
-        g.setColour(Colours::white.withAlpha(0.2f + 0.12f * rnd.nextFloat()));
-        g.strokePath(p, PathStrokeType(0.6f));
-    }
-    for (int i = 0; i < 10; i++) {
-        float a = a0 + (a1 - a0) * rnd.nextFloat(), d = size * rnd.nextFloat() * 0.8f;
-        g.setColour(Colour(0xffcfc8b8).withAlpha(0.25f));
-        g.fillEllipse(corner.x + std::cos(a) * d, corner.y + std::sin(a) * d, 1.4f, 1.4f);
+        g.setColour(Colour(0xffd8d2c4).withAlpha(0.16f + 0.12f * rnd.nextFloat()));
+        g.strokePath(p, PathStrokeType(0.5f + 0.3f * rnd.nextFloat()));
+        for (int k = 0; k < 2; k++) {             /* fluff on it */
+            auto f = p.getPointAlongPath(p.getLength() * rnd.nextFloat());
+            g.setColour(Colour(0xffbdb6a6).withAlpha(0.18f));
+            g.fillEllipse(Rectangle<float>(1.5f + rnd.nextFloat() * 3.0f, 1.2f + rnd.nextFloat() * 2.0f).withCentre(f));
+        }
     }
 }
 } // namespace
@@ -1336,7 +1686,7 @@ void cobweb(Graphics &g, Point<float> corner, float size, float a0, float a1, in
 const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
 {
     const float s = jlimit(0.5f, 6.0f, sc);
-    auto key = String(m) + ":" + String(art) + ":" + String(s, 2);
+    auto key = String(m) + ":" + String(art) + ":" + String(s, 2) + ":" + String((int)(m >= 0 ? moduleRect(m).getX() : 0));
     auto it = materials.find(key);
     if (it != materials.end())
         return it->second;
@@ -1357,53 +1707,117 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     g.setColour(Colours::black.withAlpha(0.55f));
     g.fillRoundedRectangle(r.translated(2.0f, 4.0f).expanded(1.0f), 7.0f);
     if (empty) {
-        /* an empty slot: a hole in the chassis, its wires hanging loose */
-        g.setGradientFill(ColourGradient(Colour(0xff050506), r.getCentreX(), r.getCentreY(), Colour(0xff17191b), r.getX(), r.getY(), true));
+        /* an empty slot: the part pulled out, what it was plugged into left behind: the rusty back plate, the
+         * mounting rails, the socket, the lab's cables hanging out of it (each slot its own tangle) */
+        Random er(m * 131 + 17);
+        g.setGradientFill(ColourGradient(Colour(0xff0b0c0d), r.getCentreX(), r.getY(), Colour(0xff020203), r.getCentreX(), r.getBottom(), false));
         g.fillRoundedRectangle(r, 6.0f);
+        {
+            Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(r.reduced(3.0f).toNearestInt());
+            /* the back plate: perforated, rust bleeding from the holes */
+            for (float y = r.getY() + 46.0f; y < r.getBottom() - 10.0f; y += 11.0f)
+                for (float x = r.getX() + 20.0f + (std::fmod(y, 22.0f) < 11.0f ? 5.5f : 0.0f); x < r.getRight() - 16.0f; x += 11.0f) {
+                    g.setColour(Colour(0xff1b1c1d));
+                    g.fillEllipse(x - 2.6f, y - 2.6f, 5.2f, 5.2f);
+                    g.setColour(Colours::black);
+                    g.fillEllipse(x - 1.8f, y - 1.6f, 3.6f, 3.6f);
+                    if (er.nextFloat() < 0.12f) {
+                        g.setGradientFill(ColourGradient(Colour(0xff5a2e12).withAlpha(0.4f), x, y + 2.0f, Colours::transparentBlack, x, y + 12.0f, false));
+                        g.fillRect(x - 1.0f, y + 2.0f, 2.0f, 10.0f);
+                    }
+                }
+            /* the light of the lab's tubes from below, green, dim */
+            g.setGradientFill(ColourGradient(Colour(0xff6aff9a).withAlpha(0.10f + 0.06f * er.nextFloat()), r.getCentreX(), r.getBottom(),
+                                             Colours::transparentBlack, r.getCentreX(), r.getBottom() - r.getHeight() * 0.7f, false));
+            g.fillRect(r);
+            /* the mounting rails, left and right, their screw holes */
+            for (float x : {r.getX() + 4.0f, r.getRight() - 14.0f}) {
+                g.setGradientFill(ColourGradient(Colour(0xff55595e), x, 0, Colour(0xff26282b), x + 10.0f, 0, false));
+                g.fillRect(x, r.getY() + 4.0f, 10.0f, r.getHeight() - 8.0f);
+                for (float y = r.getY() + 20.0f; y < r.getBottom() - 10.0f; y += 34.0f) {
+                    g.setColour(Colours::black);
+                    g.fillEllipse(x + 2.5f, y, 5.0f, 5.0f);
+                }
+            }
+            /* the socket the part sat in: a row of brass contacts */
+            auto sock = Rectangle<float>(r.getX() + 24.0f, r.getY() + 34.0f, r.getWidth() - 48.0f, 9.0f);
+            g.setColour(Colour(0xff151515));
+            g.fillRoundedRectangle(sock.expanded(2.0f), 2.0f);
+            for (float x = sock.getX() + 3.0f; x < sock.getRight() - 3.0f; x += 5.0f) {
+                g.setColour(Colour(0xffb08a3a).withMultipliedBrightness(0.6f + 0.4f * er.nextFloat()));
+                g.fillRect(x, sock.getY() + 2.0f, 2.2f, 5.0f);
+            }
+            /* the cables: cloth-braided and rubber, lab colours, some cut, one coiled, a copper pipe */
+            static const uint32_t COL[] = {0xffd8641e, 0xffd2498a, 0xff2fa7c9, 0xffd9b22a, 0xffa82a20, 0xff3f8f3a, 0xff7a3fb0, 0xff262626};
+            const int n = 3 + er.nextInt(4);
+            for (int w = 0; w < n; w++) {
+                const float x0 = sock.getX() + 10.0f + er.nextFloat() * (sock.getWidth() - 20.0f);
+                Point<float> s0(x0, sock.getBottom());
+                Point<float> e(r.getX() + 20.0f + er.nextFloat() * (r.getWidth() - 40.0f), r.getY() + r.getHeight() * (0.45f + 0.5f * er.nextFloat()));
+                const float sw = (er.nextFloat() - 0.5f) * r.getWidth() * 0.8f;
+                Path p;
+                p.startNewSubPath(s0);
+                p.cubicTo(s0.x + sw, s0.y + r.getHeight() * (0.2f + 0.5f * er.nextFloat()), e.x - sw * 0.6f, e.y + 30.0f * er.nextFloat(), e.x, e.y);
+                const int col = er.nextInt(8);
+                const float wd = 2.4f + er.nextFloat() * 2.6f;
+                cable(g, p, Colour(COL[col]).withMultipliedBrightness(0.8f), wd, col % 3 == 0, er);
+                if (er.nextFloat() < 0.6f)
+                    frayed(g, e, e - p.getPointAlongPath(jmax(0.0f, p.getLength() - 4.0f)), wd, er);
+                else {                               /* a plug still on it */
+                    g.setColour(Colour(0xff1a1a1a));
+                    g.fillRoundedRectangle(Rectangle<float>(wd + 4.0f, 9.0f).withCentre(e.translated(0.0f, 3.0f)), 1.5f);
+                    g.setColour(Colour(0xffb8bcbf).withAlpha(0.7f));
+                    g.fillRect(Rectangle<float>(1.6f, 4.0f).withCentre(e.translated(0.0f, 9.0f)));
+                }
+            }
+            {                                        /* a coiled cable, like an old telephone's */
+                const float cx = r.getX() + r.getWidth() * (0.25f + 0.5f * er.nextFloat()), y0 = sock.getBottom() + 4.0f;
+                const float len = r.getHeight() * (0.35f + 0.25f * er.nextFloat()), rad = 4.0f + er.nextFloat() * 2.0f;
+                const Colour cc(COL[er.nextInt(8)]);
+                for (float t = 0.0f; t < len; t += 3.2f) {
+                    const float sway = std::sin(t * 0.03f) * 10.0f;
+                    auto ring = Rectangle<float>(rad * 2.0f, 3.4f).withCentre({cx + sway, y0 + t});
+                    g.setColour(Colours::black.withAlpha(0.5f));
+                    g.drawEllipse(ring.translated(0.8f, 1.4f), 2.0f);
+                    g.setColour(cc.withMultipliedBrightness(0.7f));
+                    g.drawEllipse(ring, 1.8f);
+                    g.setColour(Colours::white.withAlpha(0.18f));
+                    g.drawLine(ring.getX() + 1.0f, ring.getY() + 0.6f, ring.getCentreX(), ring.getY() + 0.3f, 0.6f);
+                }
+            }
+            if (er.nextFloat() < 0.5f) {             /* a copper pipe across the back */
+                const float y = r.getY() + r.getHeight() * (0.55f + 0.3f * er.nextFloat());
+                g.setGradientFill(ColourGradient(Colour(0xffd8935a), 0, y - 4.0f, Colour(0xff5a2e12), 0, y + 4.0f, false));
+                g.fillRect(r.getX() + 14.0f, y - 4.0f, r.getWidth() - 28.0f, 8.0f);
+                g.setColour(Colour(0xff3f7a5a).withAlpha(0.35f));   /* verdigris */
+                for (int k = 0; k < 6; k++)
+                    g.fillEllipse(r.getX() + 20.0f + er.nextFloat() * (r.getWidth() - 40.0f), y - 3.0f + er.nextFloat() * 4.0f, 4.0f, 3.0f);
+            }
+        }
         g.setColour(Colours::black);
         g.drawRoundedRectangle(r.reduced(1.0f), 6.0f, 2.0f);
-        static const uint32_t WIRE[] = {0xff8c1d18, 0xff1d4f8c, 0xffc9a227, 0xff2e7d32};
-        for (int w = 0; w < 4; w++) {
-            Path p;
-            float x0 = r.getX() + 18.0f + w * 12.0f, y0 = r.getY() + 30.0f;
-            p.startNewSubPath(x0, y0);
-            p.cubicTo(x0 + 30.0f, r.getCentreY() + 40.0f + w * 6.0f, r.getRight() - 60.0f - w * 9.0f, r.getBottom() - 10.0f,
-                      r.getRight() - 30.0f - w * 8.0f, r.getBottom() - 30.0f - w * 10.0f);
-            g.setColour(Colours::black.withAlpha(0.6f));
-            g.strokePath(p, PathStrokeType(3.6f), AffineTransform::translation(1.5f, 2.0f));
-            g.setColour(Colour(WIRE[w]).withMultipliedBrightness(0.55f));
-            g.strokePath(p, PathStrokeType(2.6f));
-            g.setColour(Colour(0xffc08040));
-            g.fillEllipse(Rectangle<float>(4.0f, 4.0f).withCentre(p.getPointAlongPath(p.getLength())));
-        }
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.42f));
-        g.setFont(rvui::font(Face::title, 15.0f));
-        g.drawText("EMPTY SLOT", r.withTrimmedTop(40.0f).withHeight(24.0f).translated(0, r.getHeight() * 0.28f), Justification::centred);
-        g.setFont(rvui::font(Face::label, 12.0f));
-        g.drawText("click the plate to fit a part", r.withTrimmedTop(64.0f).withHeight(18.0f).translated(0, r.getHeight() * 0.28f),
-                   Justification::centred);
+        /* its label: an old tag wired to the rail */
+        auto tag = Rectangle<float>(150.0f, 34.0f).withCentre({r.getCentreX(), r.getBottom() - 46.0f});
+        if (tag.getWidth() > r.getWidth() - 30.0f)
+            tag = tag.withSizeKeepingCentre(r.getWidth() - 30.0f, 34.0f);
+        g.setColour(Colours::black.withAlpha(0.5f));
+        g.fillRoundedRectangle(tag.translated(1.0f, 2.0f), 2.0f);
+        g.setColour(Colour(0xffcfc6ad));
+        g.fillRoundedRectangle(tag, 2.0f);
+        g.setColour(Colour(0xff2a241a));
+        g.setFont(rvui::font(Face::title, 13.0f));
+        g.drawFittedText("EMPTY SLOT", tag.withHeight(18.0f).translated(0, 2.0f).toNearestInt(), Justification::centred, 1, 0.8f);
+        g.setFont(rvui::font(Face::label, 10.5f));
+        g.drawFittedText("click the plate to fit a part", tag.withTrimmedTop(17.0f).toNearestInt(), Justification::centred, 1, 0.8f);
     } else {
         /* its material: the donor panel's own surface, lit by the lab's lamp, its years at the edges */
         Graphics::ScopedSaveState ss(g);
         Path clip;
         clip.addRoundedRectangle(r, 6.0f);
         g.reduceClipRegion(clip);
+        g.setOpacity(1.0f);                          /* (an image takes the last colour's alpha: the plate is solid) */
         g.drawImage(materialOf(m, st.art, sc), r, RectanglePlacement::stretchToFit);
-        /* its donor's colour: a soft glow along its two edges, as from a strip of light behind the plate */
-        if (st.glow) {
-            for (int side = 0; side < 2; side++) {
-                float x = side == 0 ? r.getX() : r.getRight();
-                float dir = side == 0 ? 1.0f : -1.0f;
-                g.setGradientFill(ColourGradient(st.accent.withAlpha(0.32f), x, 0, st.accent.withAlpha(0.0f), x + dir * 16.0f, 0, false));
-                g.fillRect(side == 0 ? r.withWidth(16.0f) : r.withLeft(r.getRight() - 16.0f));
-                g.setGradientFill(ColourGradient(st.accent.withAlpha(0.0f), 0, r.getY() + 6.0f, st.accent.withAlpha(0.0f), 0, r.getBottom() - 6.0f, false));
-                ColourGradient line(st.accent.withAlpha(0.0f), 0, r.getY() + 6.0f, st.accent.withAlpha(0.0f), 0, r.getBottom() - 6.0f, false);
-                line.addColour(0.2, st.accent.withAlpha(0.85f));
-                line.addColour(0.8, st.accent.withAlpha(0.85f));
-                g.setGradientFill(line);
-                g.fillRect(Rectangle<float>(side == 0 ? x + 1.0f : x - 2.5f, r.getY() + 6.0f, 1.5f, r.getHeight() - 12.0f));
-            }
-        }
         /* the top's bevel, the bottom's shade */
         g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), 0, r.getY(), Colours::transparentWhite, 0, r.getY() + 14.0f, false));
         g.fillRect(r.withHeight(14.0f));
@@ -1504,6 +1918,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
 {
     const auto face = Rectangle<float>(0, 0, (float)W, (float)H);
     /* the chassis: gunmetal, decades in the lab */
+    g.setOpacity(1.0f);
     g.drawImage(materialOf(-2, dart::LAB, sc, 1.35f), face, RectanglePlacement::stretchToFit);
     g.setColour(Colours::black.withAlpha(0.35f));
     g.fillRect(face);
@@ -1518,6 +1933,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
             Path clip;
             clip.addRoundedRectangle(hp, 6.0f);
             g.reduceClipRegion(clip);
+            g.setOpacity(1.0f);
             g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), hp, RectanglePlacement::stretchToFit);
         }
         g.setColour(Colours::white.withAlpha(0.08f));
@@ -1584,6 +2000,18 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     g.setFont(rvui::font(Face::label, 11.0f));
     g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
 
+    /* the light under the parts: each one a board set into the chassis, its donor's colour leaking out evenly all
+     * round it (drawn first, so no part's glow lies over its neighbour) */
+    for (int m = 0; m < NMODULE; m++) {
+        if (isEmpty(m))
+            continue;
+        const auto st = styleOf(m);
+        if (!st.glow)
+            continue;
+        const auto r = moduleRect(m).toNearestInt();
+        DropShadow(st.accent.withAlpha(0.55f), 22, {}).drawForRectangle(g, r);
+        DropShadow(st.accent.withAlpha(0.75f), 7, {}).drawForRectangle(g, r);
+    }
     /* the parts */
     for (int m = 0; m < NMODULE; m++)
         drawModule(g, m, sc);
@@ -1599,11 +2027,16 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     seamV(M_ENV, M_LFO);
     seamV(M_LFO, M_MOD);
     seamV(M_MOD, M_GLB);
-    for (int m = M_DS; m < M_MS; m++)
-        seamV(m, m + 1);
+    {
+        int ord[NFXORDER];                           /* (the effects in their order, MASTER after them) */
+        fxOrder((int)proc.value(FX_ORDER), ord);
+        for (int k = 0; k < NFXORDER; k++)
+            seamV(M_DS + ord[k], k + 1 < NFXORDER ? M_DS + ord[k + 1] : M_MS);
+    }
+    seamV(M_DR, M_PL);
     /* the chassis' rivets */
     for (float x : {8.0f, (float)W - 8.0f})
-        for (float y : {429.0f, 649.0f, (float)H - 10.0f})
+        for (float y : {429.0f, 649.0f, 925.0f, (float)H - 10.0f})
             rivet(g, {x, y}, 3.2f);
     /* the lab's scars: welds, a patch, warning stickers, parts broken off at a corner, old cobwebs */
     {
@@ -1623,7 +2056,6 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
             brokenCorner(g, bc);
         cobweb(g, {0.0f, (float)H}, 58.0f, -1.5708f, 0.0f, 51);
         cobweb(g, {R(M_GLB).getRight(), R(M_GLB).getY()}, 44.0f, 1.5708f, 3.1416f, 52);
-        cobweb(g, {R(M_PM).getX(), R(M_PM).getBottom()}, 30.0f, -1.5708f, 0.0f, 53);
         cobweb(g, {(float)W, 84.0f}, 34.0f, 1.5708f, 3.1416f, 54);
     }
     /* the maker's tag, bottom right */
@@ -1646,7 +2078,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
         if (auto *kn = dynamic_cast<Knob *>(c)) {
             auto st = styleOf(kn->def.mod);
             /* the scale: its ticks round the knob, in the donor's legend colour */
-            g.setColour(st.legend.withAlpha(0.55f));
+            g.setColour(st.legend.withAlpha(st.art == dart::FK ? 0.0f : 0.55f));   /* (FIKH-ST's LED ring is its scale) */
             const float rr = bb.getWidth() * 0.5f;
             for (int t = 0; t <= 10; t++) {
                 float a = -2.4f + 4.8f * (float)t / 10.0f;
@@ -1654,15 +2086,15 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
                              c1 = bb.getCentre() + Point<float>(std::sin(a), -std::cos(a)) * (rr * (t % 5 == 0 ? 1.0f : 0.96f));
                 g.drawLine({c0, c1}, t % 5 == 0 ? 1.3f : 0.8f);
             }
-            if (kn->def.param == F_CUT) {            /* the big one: its donor's colour in a ring of light round it */
-                auto cc = bb.getCentre();
-                const float rr2 = bb.getWidth() * 0.5f;
-                ColourGradient ring(st.accent.withAlpha(0.0f), cc.x, cc.y, st.accent.withAlpha(0.0f), cc.x + rr2 * 1.18f, cc.y, true);
-                ring.addColour(0.62, st.accent.withAlpha(0.0f));
-                ring.addColour(0.80, st.accent.withAlpha(0.55f));
-                ring.addColour(0.88, st.accent.withAlpha(0.25f));
-                g.setGradientFill(ring);
-                g.fillEllipse(Rectangle<float>(rr2 * 2.36f, rr2 * 2.36f).withCentre(cc));
+            {                                        /* dust gathered round its foot on the panel */
+                Random dr(ks * 71 + 9);
+                const auto cc = bb.getCentre();
+                for (int k = 0; k < 14; k++) {
+                    const float an = dr.nextFloat() * 6.2832f, rad = rr * (0.86f + 0.2f * dr.nextFloat());
+                    g.setColour(Colour(0xffc9c2b0).withAlpha(0.08f + 0.14f * dr.nextFloat()));
+                    const float sz = 0.8f + dr.nextFloat() * 1.4f;
+                    g.fillEllipse(Rectangle<float>(sz, sz).withCentre(cc + Point<float>(std::cos(an), std::sin(an)) * rad));
+                }
             }
             if (!dart::hasKnobs(st.art))
                 rvart::knobBody(g, Knob::capOf(bb), ks, st.knob);

@@ -23,6 +23,7 @@
 #include "tg/Dsp.h"
 #include "hy/Dsp.h"
 #include "Donors.h"
+#include "Stage2.h"
 #include <memory>
 #include <vector>
 
@@ -104,6 +105,9 @@ private:
     std::unique_ptr<f5::Effect> lofi;
     std::unique_ptr<f5::Plate> plate;
     std::unique_ptr<sol::EffectSlot> solFx[2];
+public:
+    Stage2 stage2;                                  /* the drone and the touch plates */
+private:
     dn::DrumDist dist;
     dn::DiffusionDelay delay;
     dn::Compressor comp;

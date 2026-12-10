@@ -11,11 +11,11 @@ namespace dart
 {
 namespace
 {
-const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX"};
+const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX", "DRO", "FK"};
 /* whose knobs: the lab's own parts wear PROBLEM 6's */
-const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX"};
+const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK"};
 /* each donor's knob travel (degrees, end to end) */
-const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300};
+const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
 
 juce::Image load(const juce::String &name)
 {
@@ -37,7 +37,7 @@ juce::Image strip(const juce::Image &rgb)
     for (int y = 0; y < fs; y++)
         for (int x = 0; x < fs; x++) {
             const float dx = (float)x + 0.5f - 0.5f * (float)fs, dy = (float)y + 0.5f - 0.5f * (float)fs;
-            float a = juce::jlimit(0.0f, 1.0f, (1.0f - std::sqrt(dx * dx + dy * dy) / (0.5f * (float)fs)) / 0.10f);
+            float a = juce::jlimit(0.0f, 1.0f, (1.0f - std::sqrt(dx * dx + dy * dy) / (0.5f * (float)fs)) / 0.06f);
             a = a * a * (3.0f - 2.0f * a);
             mask[(size_t)(y * fs + x)] = (juce::uint8)std::lround(a * 255.0f);
         }
@@ -135,6 +135,7 @@ bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int 
     const float s = r.getWidth() / (float)fs;
     juce::Graphics::ScopedSaveState ss(g);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.setOpacity(1.0f);
     g.drawImageTransformed(frame, juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs)
                                       .rotated(rot)
                                       .scaled(s)
@@ -210,8 +211,9 @@ juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> pa
             const float ga = juce::jlimit(0.0f, 0.85f, 0.62f * gr), ra = juce::jlimit(0.0f, 0.6f, 0.45f * rust);
             {                                        /* paint ages: a little of its colour gone, a little yellow */
                 const float y = 0.299f * c[0] + 0.587f * c[1] + 0.114f * c[2];
+                const float age = (id == SOL || id == SOX) ? 0.3f : 0.16f;   /* (SOLARIUM's enamel has faded most) */
                 for (int k = 0; k < 3; k++)
-                    c[k] = c[k] * 0.84f + y * 0.16f;
+                    c[k] = c[k] * (1.0f - age) + y * age;
                 c[0] *= 1.02f, c[2] *= 0.96f;
             }
             for (int k = 0; k < 3; k++) {

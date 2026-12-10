@@ -8,7 +8,7 @@
  *   row 2   the lab's ENVELOPES and LFO 1, F1VE's MOD, the lab's GLOBAL
  *   row 3   the effects in their order: DISTORTION, CHORUS, LO-FI, DELAY, REVERB, SOLARIUM FX, MASTER
  *
- * 1640 x 940, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
+ * 1640 x 1170, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
 #pragma once
 #include <map>
 #include "ui/DonorArt.h"
@@ -21,7 +21,7 @@
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1640, H = 940;
+    static constexpr int W = 1640, H = 1170;
     explicit Fr4nkyPanel(Fr4nkyProcessor &);
     ~Fr4nkyPanel() override;
     void paint(juce::Graphics &) override;
@@ -48,7 +48,7 @@ public:
     void timerCallbackForShot() { timerCallback(); }
 
     /* the parts */
-    enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, NMODULE };
+    enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, M_DR, M_PL, NMODULE };
     struct Style {
         juce::Colour top, bottom, legend, accent, glass;
         rvart::Tone knob = rvart::BLACK;

@@ -161,6 +161,50 @@ int main()
     check("16 voices, 20 notes", play(e, 48000.0, 333, 20));
     e.setParam(G_UNISON, 1);
     check("unison, 5 notes", play(e, 48000.0, 1, 5, 3));
+    /* the effects' order: every permutation's number goes there and back, and the chain stays sound in a shuffled one */
+    for (int i = 0; i < 720; i++) {
+        int o[NFXORDER];
+        fxOrder(i, o);
+        if (fxOrderIndex(o) != i) {
+            fails++;
+            std::printf("FAIL fx order %d\n", i);
+            break;
+        }
+    }
+    for (int k = 0; k < NP; k++)
+        e.setParam(k, preset(1).v[k]);
+    for (int src : {DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC})
+        e.setParam(src, 1);
+    e.setParam(FX_ORDER, 517);
+    check("effects reordered, all on", play(e, 48000.0, 512, 3, 10));
+    e.setParam(FX_ORDER, 0);
+    /* stage 2: every drone program of every donor sounds by itself (no key), stays finite and below 0 dBFS;
+       the touch plates play SOLARIUM's VCOs */
+    {
+        for (int k = 0; k < NP; k++)
+            e.setParam(k, info(k).def);
+        for (int src = DR_DROHNE; src <= DR_FIKH; src++)
+            for (int p = 0; p < droneProgCount(src); p++) {
+                e.setParam(DR_SRC, (float)src);
+                e.setParam(DR_PROG, (float)p);
+                std::snprintf(name, sizeof name, "drone %s: %s", info(DR_SRC).choices[src], droneProgName(src, p));
+                check(name, play(e, 48000.0, 512, 0, 30), 0.003f);
+            }
+        e.setParam(DR_SRC, 0);
+        e.prepare(48000.0, 512);
+        e.stage2.platesDown.store(1u | 1u << 7);
+        Result r;
+        std::vector<float> L(512), R(512);
+        for (int b = 0; b < 48000 / 512; b++) {
+            e.render(L.data(), R.data(), 512);
+            for (int i = 0; i < 512; i++) {
+                r.finite = r.finite && std::isfinite(L[(size_t)i]);
+                r.peak = std::max(r.peak, std::fabs(L[(size_t)i]));
+            }
+        }
+        check("touch plates C and G", r);
+        e.stage2.platesDown.store(0);
+    }
     /* the cost: one second of a big patch, 8 notes */
     {
         for (int k = 0; k < NP; k++)

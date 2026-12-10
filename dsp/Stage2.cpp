@@ -1,0 +1,268 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (FR4NKY) */
+#include "Stage2.h"
+#include "Params.h"
+#include "dro/drohne.h"
+#include "sol/solaris.h"
+#include "fikh/FikhEngine.h"
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace fk
+{
+namespace
+{
+inline float clamp01(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
+/* SOLARIUM's classic drones: a semitone is this much of a TUNE knob (base * 2^(3.4 v)) */
+constexpr float SOL_SEMI = 1.0f / (12.0f * 3.4f);
+const int SOL_DRONE[4] = {sol::D1_T1, sol::D2_T1, sol::D4_T1, sol::D5_T1};
+const int SOL_GATE[6] = {sol::D1_GATE, sol::D2_GATE, sol::D3_GATE, sol::D4_GATE, sol::D5_GATE, sol::D6_GATE};
+const int SOL_TONE[4] = {sol::D1_TONE, sol::D2_TONE, sol::D4_TONE, sol::D5_TONE};
+const int SOL_SWIRL[4] = {sol::D1_SWIRL, sol::D2_SWIRL, sol::D4_SWIRL, sol::D5_SWIRL};
+/* how loud each donor comes out at its own volume: brought to about the voices' level */
+constexpr float GAIN_DRO = 0.55f, GAIN_SOL = 0.6f, GAIN_FIKH = 0.8f, GAIN_PLATES = 0.6f;
+} // namespace
+
+struct Stage2::Impl {
+    double sr = 48000.0;
+    int maxBlock = 512;
+    dro::Engine drohne;
+    sol::Engine solDrone, plates;
+    FikhEngine fikh;
+    std::vector<float> bl, br;
+
+    /* what the drone runs now */
+    int src = -1, prog = -1;
+    bool run = false;
+    int fikhNote = -1;
+    float base[512] = {};                /* the loaded program's values (the knobs move round them) */
+    float level = 0.0f, levelSm = 0.0f, platesLevel = 0.0f, platesSm = 0.0f;
+    float pitch = 0.0f, tone = 0.5f, motion = 0.5f;
+    unsigned platesHeld = 0;
+    int platesOct = 3;
+    int plateSounding[12];               /* the note each plate started (its octave may have moved since) */
+
+    void loadDrone(int s, int p)
+    {
+        drohne.allNotesOff();
+        solDrone.allNotesOff();
+        fikh.allOff();
+        fikhNote = -1;
+        const int n = droneProgCount(s);
+        const int k = ((p % n) + n) % n;
+        if (s == DR_DROHNE) {
+            dro::presetValues(k, base);
+            for (int i = 0; i < dro::NPARAMS; i++)
+                drohne.set(i, base[i]);
+            drohne.set(dro::BEND, 4.0f);     /* PITCH: twelve semitones either way */
+            drohne.set(dro::KEYS, 0.0f);     /* each voice its own TUNE */
+        } else if (s == DR_SOLARIUM) {
+            sol::presetValues(k, base);
+            for (int i = 0; i < sol::NPARAMS; i++)
+                solDrone.set(i, base[i]);
+            solDrone.set(sol::VA_VOL, 0.0f); /* the VCOs are the plates' */
+            solDrone.set(sol::VB_VOL, 0.0f);
+        } else if (s == DR_FIKH) {
+            float pv[FK_NP];
+            for (int i = 0; i < FK_NPA; i++)
+                pv[i] = (float)FK_ALGOS[k].init[i] / 127.0f;
+            for (int i = 0; i < FK_NPV; i++)
+                pv[FK_NPA + i] = (float)FK_VERB_INIT[i] / 127.0f;
+            std::copy(pv, pv + FK_NP, base);
+            fikh.algo(k);
+            fikh.params(pv);
+        }
+        src = s;
+        prog = p;
+        run = false;
+    }
+
+    /* the drone's own knobs, round the program's values */
+    void steer()
+    {
+        const float t = (tone - 0.5f) * 0.9f, m = (motion - 0.5f) * 0.9f;
+        if (src == DR_DROHNE) {
+            for (int v = 0; v < dro::NV; v++) {
+                const int o = v * dro::VSTRIDE;
+                const bool mod = base[dro::V1_MOD + o] >= 0.5f;
+                drohne.set(dro::V1_DRONE + o, run && !mod && base[dro::V1_AMP + o] > 0.02f ? 1.0f : 0.0f);
+            }
+            drohne.set(dro::L_CUT, clamp01(base[dro::L_CUT] + t));
+            drohne.set(dro::R_CUT, clamp01(base[dro::R_CUT] + t));
+            drohne.set(dro::LFO1_RATE, clamp01(base[dro::LFO1_RATE] + m));
+            drohne.set(dro::LFO2_RATE, clamp01(base[dro::LFO2_RATE] + m));
+            drohne.bend(pitch / 12.0f);
+        } else if (src == DR_SOLARIUM) {
+            for (int g : SOL_GATE)
+                solDrone.set(g, run ? 1.0f : 0.0f);
+            for (int d = 0; d < 4; d++) {
+                for (int k = 0; k < 5; k++)
+                    solDrone.set(SOL_DRONE[d] + k, clamp01(base[SOL_DRONE[d] + k] + pitch * SOL_SEMI));
+                solDrone.set(SOL_TONE[d], clamp01(base[SOL_TONE[d]] + t));
+                solDrone.set(SOL_SWIRL[d], clamp01(base[SOL_SWIRL[d]] + m));
+            }
+            solDrone.set(sol::ORBIT_RATE, clamp01(base[sol::ORBIT_RATE] + m * 0.6f));
+        } else if (src == DR_FIKH) {
+            float pv[FK_NP];
+            std::copy(base, base + FK_NP, pv);
+            pv[P_MORPH] = clamp01(base[P_MORPH] + t);
+            pv[P_WARP] = clamp01(base[P_WARP] + m);
+            fikh.params(pv);
+            fikh.hold(run);
+            const int note = 48 + (int)std::lround(pitch);
+            if (run && note != fikhNote) {
+                fikh.noteOn(note, 100);
+                if (fikhNote >= 0 && fikhNote != note)
+                    fikh.noteOff(fikhNote);
+                fikhNote = note;
+            } else if (!run && fikhNote >= 0) {
+                fikh.noteOff(fikhNote);
+                fikhNote = -1;
+            }
+        }
+    }
+};
+
+Stage2::Stage2() : d(std::make_unique<Impl>())
+{
+    for (auto &v : plateVel)
+        v.store(0.8f);
+    for (auto &p : d->plateSounding)
+        p = -1;
+}
+Stage2::~Stage2() = default;
+
+void Stage2::prepare(double sampleRate, int maxBlock)
+{
+    d->sr = sampleRate;
+    d->maxBlock = std::max(16, maxBlock);
+    d->drohne.prepare(sampleRate);
+    d->solDrone.prepare(sampleRate);
+    d->plates.prepare(sampleRate);
+    d->fikh.setSampleRate(sampleRate);
+    d->fikh.reset();
+    d->bl.assign((size_t)d->maxBlock, 0.0f);
+    d->br.assign((size_t)d->maxBlock, 0.0f);
+    /* the plates' engine: only its VCOs, played by the plates; every drone silent */
+    for (int g : SOL_GATE)
+        d->plates.set(g, 0.0f);
+    for (int v : {sol::D1_VOL, sol::D2_VOL, sol::D3_VOL, sol::D4_VOL, sol::D5_VOL, sol::D6_VOL})
+        d->plates.set(v, 0.0f);
+    d->plates.set(sol::VA_A, 0.12f);
+    d->plates.set(sol::VB_A, 0.12f);
+    d->plates.set(sol::VA_VOL, 0.7f);
+    d->plates.set(sol::VB_VOL, 0.6f);
+    d->src = -1;
+}
+
+void Stage2::update(const float *P)
+{
+    const int s = (int)std::lround(P[DR_SRC]), p = (int)std::lround(P[DR_PROG]);
+    if (s != d->src || (s != DR_EMPTY && p != d->prog))
+        d->loadDrone(s, p);
+    d->run = P[DR_RUN] >= 0.5f && s != DR_EMPTY;
+    d->pitch = P[DR_PITCH];
+    d->tone = P[DR_TONE];
+    d->motion = P[DR_MOTION];
+    d->level = s == DR_EMPTY ? 0.0f : P[DR_LEVEL] * P[DR_LEVEL];
+    d->steer();
+
+    d->plates.set(sol::VA_WAVE, P[PL_WAVE_A]);
+    d->plates.set(sol::VB_WAVE, P[PL_WAVE_B]);
+    d->plates.set(sol::VA_R, P[PL_REL]);
+    d->plates.set(sol::VB_R, P[PL_REL]);
+    d->platesLevel = P[PL_LEVEL] * P[PL_LEVEL];
+    d->platesOct = (int)std::lround(P[PL_OCT]);
+
+    /* the panel's plates: what changed since the last block */
+    const unsigned now = platesDown.load();
+    const unsigned diff = now ^ d->platesHeld;
+    for (int i = 0; i < 12; i++) {
+        if (!(diff & (1u << i)))
+            continue;
+        if (now & (1u << i)) {
+            const int note = 12 * (d->platesOct + 1) + i;
+            d->plateSounding[i] = note;
+            d->plates.noteOn(note, plateVel[i].load(), true);
+        } else if (d->plateSounding[i] >= 0) {
+            d->plates.noteOff(d->plateSounding[i], true);
+            d->plateSounding[i] = -1;
+        }
+    }
+    d->platesHeld = now;
+}
+
+void Stage2::plateNote(int note, float vel)
+{
+    if (vel > 0.0f)
+        d->plates.noteOn(note, vel, true);
+    else
+        d->plates.noteOff(note, true);
+}
+
+void Stage2::allOff()
+{
+    d->drohne.allNotesOff();
+    d->solDrone.allNotesOff();
+    d->plates.allNotesOff();
+    d->fikh.allOff();
+    d->fikhNote = -1;
+}
+
+void Stage2::tempo(double bpm, double ppq, bool playing)
+{
+    d->drohne.tempo(bpm);
+    d->drohne.position(ppq, playing);
+    d->solDrone.tempo(bpm);
+    d->solDrone.position(ppq, playing);
+}
+
+void Stage2::render(float *L, float *R, int n)
+{
+    auto &x = *d;
+    float peak = 0.0f;
+    for (int o = 0; o < n; o += x.maxBlock) {
+        const int m = std::min(x.maxBlock, n - o);
+        /* the drone (only the one in the slot runs; the others cost nothing) */
+        const float target = x.level;
+        if (x.src != DR_EMPTY || x.levelSm > 1e-5f) {
+            std::fill(x.bl.begin(), x.bl.begin() + m, 0.0f);
+            std::fill(x.br.begin(), x.br.begin() + m, 0.0f);
+            float g = 0.0f;
+            if (x.src == DR_DROHNE)
+                x.drohne.render(x.bl.data(), x.br.data(), m), g = GAIN_DRO;
+            else if (x.src == DR_SOLARIUM)
+                x.solDrone.render(x.bl.data(), x.br.data(), m), g = GAIN_SOL;
+            else if (x.src == DR_FIKH)
+                x.fikh.render(x.bl.data(), x.br.data(), m), g = GAIN_FIKH;
+            const float k = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
+            for (int s = 0; s < m; s++) {
+                x.levelSm += (target - x.levelSm) * (k / (float)m);
+                const float a = x.levelSm * g;
+                float l = x.bl[(size_t)s] * a, r = x.br[(size_t)s] * a;
+                if (!std::isfinite(l) || !std::isfinite(r))
+                    l = r = 0.0f;
+                L[o + s] += l;
+                R[o + s] += r;
+                peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
+            }
+        }
+        /* the plates */
+        std::fill(x.bl.begin(), x.bl.begin() + m, 0.0f);
+        std::fill(x.br.begin(), x.br.begin() + m, 0.0f);
+        x.plates.render(x.bl.data(), x.br.data(), m);
+        const float kp = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
+        x.platesSm += (x.platesLevel - x.platesSm) * kp;
+        const float a = x.platesSm * GAIN_PLATES;
+        for (int s = 0; s < m; s++) {
+            float l = x.bl[(size_t)s] * a, r = x.br[(size_t)s] * a;
+            if (!std::isfinite(l) || !std::isfinite(r))
+                l = r = 0.0f;
+            L[o + s] += l;
+            R[o + s] += r;
+        }
+    }
+    shown.store(std::max(peak, shown.load() * 0.9f));
+}
+} // namespace fk

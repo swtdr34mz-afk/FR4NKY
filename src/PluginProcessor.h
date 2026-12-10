@@ -9,6 +9,9 @@
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
 
+/* MIDI notes on this channel play the touch plates (SOLARIUM's VCOs) instead of the voices */
+constexpr int PLATES_CHANNEL = 2;
+
 class Fr4nkyProcessor : public juce::AudioProcessor
 {
 public:
@@ -23,6 +26,7 @@ public:
     juce::AudioProcessorEditor *createEditor() override;
     bool hasEditor() const override { return true; }
     const juce::String getName() const override { return "FR4NKY"; }
+    fk::Stage2 &stage2() { return engine.stage2; }   /* (the panel's touch plates) */
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }

@@ -235,6 +235,7 @@ Engine::~Engine()
 void Engine::prepare(double sampleRate, int maxBlock)
 {
     sr = (float)sampleRate;
+    stage2.prepare(sampleRate, std::max(16, maxBlock));
     pk::wtInit();
     (void)hy::WaveBank::get();
     if (!chorus) {
@@ -393,6 +394,7 @@ void Engine::sustain(bool on)
 
 void Engine::allOff()
 {
+    stage2.allOff();
     for (auto &v : V)
         if (v.on) {
             v.gate = false;
@@ -404,6 +406,7 @@ void Engine::allOff()
 
 void Engine::panic()
 {
+    stage2.allOff();
     for (auto &v : V) {
         uint32_t seed = v.seed;
         float vr[6];
@@ -1109,111 +1112,137 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
  * TIMEZONE) > SOLARIUM's effector > MASTER (HEXENKESSEL's compressor and DJ filter) */
 void Engine::fxRender(float *L, float *R, int n)
 {
-    /* DISTORTION */
-    dist.process(L, R, n, P[DS_AMT], P[DS_SRC] >= 0.5f);
-    /* CHORUS */
-    const int ch = P[CH_SRC] >= 0.5f ? 1 : 0;
-    if (ch) {
-        if (!chWas)
-            chorus->clear();
-        pk::FxSet s;
-        s.dist = 0.0f;
-        s.chType = (int)P[CH_TYPE];
-        s.chMode = (int)P[CH_MODE];
-        s.chRate = P[CH_RATE];
-        s.chDepth = P[CH_DEPTH];
-        s.chFb = P[CH_FB];
-        s.chLevel = P[CH_MIX];
-        s.dlLevel = 0.0f;
-        s.rvLevel = 0.0f;
-        s.route = pk::FR_PARALLEL;
-        chorus->set(s);
-        chorus->process(L, R, n);
-    }
-    chWas = ch;
-    /* LO-FI */
-    const int lf = P[LF_SRC] >= 0.5f ? 1 : 0;
-    if (lf || lfWas) {
-        if (lf && !lfWas)
-            lofi->clear();
-        lofi->set(lf != 0, f5::FX_LOFI, P[LF_WOW] * 127.0f, P[LF_DEPTH] * 127.0f, P[LF_DRIVE] * 127.0f, false, 120.0f, 0.0f);
-        lofi->process(L, R, n);
-    }
-    lfWas = lf;
-    /* DELAY: the diffusion delay's wet beside the dry */
-    const int dl = P[DL_SRC] >= 0.5f ? 1 : 0;
-    if (dl) {
-        if (!dlWas)
-            delay.clear();
-        std::copy(L, L + n, tL.begin());
-        std::copy(R, R + n, tR.begin());
-        delay.process(tL.data(), tR.data(), n, P[DL_TIME], P[DL_FB], P[DL_DIFF], P[DL_CHAR], P[DL_MOD]);
-        const float m = P[DL_MIX] * 1.2f;
-        for (int i = 0; i < n; i++) {
-            L[i] += m * tL[(size_t)i];
-            R[i] += m * tR[(size_t)i];
+    /* the effects in the order the panel has them (the arrows under each part move it); MASTER always last */
+    int ord[NFXORDER];
+    fxOrder((int)P[FX_ORDER], ord);
+    for (int k = 0; k < NFXORDER; k++) {
+        switch (ord[k]) {
+        case 0: {
+            /* DISTORTION */
+            dist.process(L, R, n, P[DS_AMT], P[DS_SRC] >= 0.5f);
+            break;
         }
-    }
-    dlWas = dl;
-    /* REVERB */
-    const int rv = (int)P[RV_SRC];
-    if (rv != rvWas) {
-        hall->clear();
-        plate->clear();
-        tz_reset(reverb);
-        rvEra = -1;
-    }
-    if (rv == 1) {                                   /* PIPAPO's hall: its 8-line network */
-        pk::FxSet s;
-        s.chLevel = 0.0f;
-        s.dlLevel = 0.0f;
-        s.rvLevel = P[RV_MIX] * 1.2f;
-        s.rvTime = P[RV_DECAY];
-        s.rvSize = 0.3f + 0.7f * P[RV_MORPH];
-        s.rvPre = P[RV_PRE];
-        s.route = pk::FR_PARALLEL;
-        hall->set(s);
-        hall->process(L, R, n);
-    } else if (rv == 2) {                            /* F1VE's plate (Dattorro's) */
-        plate->set(true, P[RV_MIX] * 127.0f, (1.0f - P[RV_MORPH]) * 127.0f, P[RV_PRE] * 127.0f, P[RV_DECAY] * 127.0f, 0.0f);
-        plate->process(L, R, n);
-    } else if (rv == 3) {                            /* TIMEZONE */
-        int era = (int)P[RV_ERA];
-        if (era != rvEra) {
-            tz_param(reverb, P_ERA, (float)era);
-            rvEra = era;
-        }
-        tz_param(reverb, P_MIX, P[RV_MIX]);
-        tz_param(reverb, P_DECAY, P[RV_DECAY]);
-        tz_param(reverb, P_MORPH, P[RV_MORPH]);
-        tz_param(reverb, P_PREDELAY, P[RV_PRE]);
-        tz_process(reverb, L, R, tL.data(), tR.data(), n);
-        std::copy(tL.begin(), tL.begin() + n, L);
-        std::copy(tR.begin(), tR.begin() + n, R);
-    }
-    rvWas = rv;
-    /* SOLARIUM's effector: the left program on the left, the right on the right; BLEND its share */
-    const int sx = P[SX_SRC] >= 0.5f ? 1 : 0;
-    if (sx) {
-        if (!sxWas) {
-            solFx[0]->clear();
-            solFx[1]->clear();
-        }
-        solFx[0]->select((int)P[SX_L]);
-        solFx[1]->select((int)P[SX_R]);
-        const float m = P[SX_MIX];
-        for (int o = 0; o < n; o += 16) {
-            const int k = std::min(16, n - o);
-            float wl[16], wr[16];
-            solFx[0]->process(L + o, wl, k, P[SX_X], P[SX_Y], P[SX_Z]);
-            solFx[1]->process(R + o, wr, k, P[SX_X], P[SX_Y], P[SX_Z]);
-            for (int i = 0; i < k; i++) {
-                L[o + i] += m * (wl[i] - L[o + i]);
-                R[o + i] += m * (wr[i] - R[o + i]);
+        case 1: {
+            /* CHORUS */
+            const int ch = P[CH_SRC] >= 0.5f ? 1 : 0;
+            if (ch) {
+                if (!chWas)
+                    chorus->clear();
+                pk::FxSet s;
+                s.dist = 0.0f;
+                s.chType = (int)P[CH_TYPE];
+                s.chMode = (int)P[CH_MODE];
+                s.chRate = P[CH_RATE];
+                s.chDepth = P[CH_DEPTH];
+                s.chFb = P[CH_FB];
+                s.chLevel = P[CH_MIX];
+                s.dlLevel = 0.0f;
+                s.rvLevel = 0.0f;
+                s.route = pk::FR_PARALLEL;
+                chorus->set(s);
+                chorus->process(L, R, n);
             }
+            chWas = ch;
+            break;
+        }
+        case 2: {
+            /* LO-FI */
+            const int lf = P[LF_SRC] >= 0.5f ? 1 : 0;
+            if (lf || lfWas) {
+                if (lf && !lfWas)
+                    lofi->clear();
+                lofi->set(lf != 0, f5::FX_LOFI, P[LF_WOW] * 127.0f, P[LF_DEPTH] * 127.0f, P[LF_DRIVE] * 127.0f, false, 120.0f, 0.0f);
+                lofi->process(L, R, n);
+            }
+            lfWas = lf;
+            break;
+        }
+        case 3: {
+            /* DELAY: the diffusion delay's wet beside the dry */
+            const int dl = P[DL_SRC] >= 0.5f ? 1 : 0;
+            if (dl) {
+                if (!dlWas)
+                    delay.clear();
+                std::copy(L, L + n, tL.begin());
+                std::copy(R, R + n, tR.begin());
+                delay.process(tL.data(), tR.data(), n, P[DL_TIME], P[DL_FB], P[DL_DIFF], P[DL_CHAR], P[DL_MOD]);
+                const float m = P[DL_MIX] * 1.2f;
+                for (int i = 0; i < n; i++) {
+                    L[i] += m * tL[(size_t)i];
+                    R[i] += m * tR[(size_t)i];
+                }
+            }
+            dlWas = dl;
+            break;
+        }
+        case 4: {
+            /* REVERB */
+            const int rv = (int)P[RV_SRC];
+            if (rv != rvWas) {
+                hall->clear();
+                plate->clear();
+                tz_reset(reverb);
+                rvEra = -1;
+            }
+            if (rv == 1) {                                   /* PIPAPO's hall: its 8-line network */
+                pk::FxSet s;
+                s.chLevel = 0.0f;
+                s.dlLevel = 0.0f;
+                s.rvLevel = P[RV_MIX] * 1.2f;
+                s.rvTime = P[RV_DECAY];
+                s.rvSize = 0.3f + 0.7f * P[RV_MORPH];
+                s.rvPre = P[RV_PRE];
+                s.route = pk::FR_PARALLEL;
+                hall->set(s);
+                hall->process(L, R, n);
+            } else if (rv == 2) {                            /* F1VE's plate (Dattorro's) */
+                plate->set(true, P[RV_MIX] * 127.0f, (1.0f - P[RV_MORPH]) * 127.0f, P[RV_PRE] * 127.0f, P[RV_DECAY] * 127.0f, 0.0f);
+                plate->process(L, R, n);
+            } else if (rv == 3) {                            /* TIMEZONE */
+                int era = (int)P[RV_ERA];
+                if (era != rvEra) {
+                    tz_param(reverb, P_ERA, (float)era);
+                    rvEra = era;
+                }
+                tz_param(reverb, P_MIX, P[RV_MIX]);
+                tz_param(reverb, P_DECAY, P[RV_DECAY]);
+                tz_param(reverb, P_MORPH, P[RV_MORPH]);
+                tz_param(reverb, P_PREDELAY, P[RV_PRE]);
+                tz_process(reverb, L, R, tL.data(), tR.data(), n);
+                std::copy(tL.begin(), tL.begin() + n, L);
+                std::copy(tR.begin(), tR.begin() + n, R);
+            }
+            rvWas = rv;
+            break;
+        }
+        case 5: {
+            /* SOLARIUM's effector: the left program on the left, the right on the right; BLEND its share */
+            const int sx = P[SX_SRC] >= 0.5f ? 1 : 0;
+            if (sx) {
+                if (!sxWas) {
+                    solFx[0]->clear();
+                    solFx[1]->clear();
+                }
+                solFx[0]->select((int)P[SX_L]);
+                solFx[1]->select((int)P[SX_R]);
+                const float m = P[SX_MIX];
+                for (int o = 0; o < n; o += 16) {
+                    const int k = std::min(16, n - o);
+                    float wl[16], wr[16];
+                    solFx[0]->process(L + o, wl, k, P[SX_X], P[SX_Y], P[SX_Z]);
+                    solFx[1]->process(R + o, wr, k, P[SX_X], P[SX_Y], P[SX_Z]);
+                    for (int i = 0; i < k; i++) {
+                        L[o + i] += m * (wl[i] - L[o + i]);
+                        R[o + i] += m * (wr[i] - R[o + i]);
+                    }
+                }
+            }
+            sxWas = sx;
+            break;
+        }
+        default: break;
         }
     }
-    sxWas = sx;
     /* MASTER: HEXENKESSEL's compressor, its DJ filter */
     if (P[MS_SRC] >= 0.5f) {
         comp.set(P[MS_THR], P[MS_RATIO], (int)P[MS_RESP], P[MS_GAIN], P[MS_BLEND]);
@@ -1273,6 +1302,8 @@ void Engine::render(float *L, float *R, int n)
             r[s] *= vol;
         }
     }
+    stage2.update(P);
+    stage2.render(L, R, n);
     fxRender(L, R, n);
     for (int s = 0; s < n; s++) {                    /* (a soft ceiling: nothing past 0 dBFS by much) */
         L[s] = 1.05f * softT(L[s] * (1.0f / 1.05f));

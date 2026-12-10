@@ -79,6 +79,10 @@ public:
     void tempo(double bpm);
     void position(double ppq, bool playing);
     void render(float *left, float *right, int n);
+    /* the own outputs (OUTS): the mixer's 8 channels (its order, voiceLevel's) each on a stereo pair of its own.
+     * sep[2m], sep[2m+1]: that channel's left and right for the next render, or null; split: a channel with an
+     * output leaves the main mix (else every channel stays in it and the own outputs are silent) */
+    void outputs(float *const *sep, bool split);
 
     /* for the panel (read on another thread: approximate) */
     float light() const;                 /* ORBIT's phase, 0..1 (the panel's orbit rings) */
