@@ -22,3 +22,9 @@ mode with patch cables.
 **Build locally:** JUCE 8.0.9; in a container without X11 extension headers set
 `CXXFLAGS="-DJUCE_USE_XRANDR=0 -DJUCE_USE_XINERAMA=0 -DJUCE_USE_XCURSOR=0 -DJUCE_USE_XRENDER=0 -DJUCE_ALSA=0 -DJUCE_JACK=0"`
 before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the editor). Engine tests: `tests/`.
+
+## Look aus der Vorlage (10.12.2026, Commit a5d83e3)
+- Die Optik kommt jetzt aus dem Referenzbild (tools/donor-art/reference.png): `tools/donor-art/skins.py` schneidet daraus res/skin/M0..M15.jpg, HEADER.jpg, CHASSIS.jpg (2 px pro Pixel), Beschriftungen/Regler werden übermalt, unsere werden darübergezeichnet.
+- `dart::skin()` lädt sie; `materialOf` nimmt pro Modul sein Stück (DS→DELAY-, LF→CHORUS-, DRONE→ENVELOPES-Platte, leere Slots → die leeren Slots des Bildes).
+- Schweißnähte, Sticker, Spinnweben, eigene Klammern (außer bei umsortierten Effekten: Naht-Streifen aus dem Bild) sind aus.
+- Offen: VU-Meter im Header (unser flaches kV-Meter liegt über dem gemalten VU), neue Vorlagen für Modul-Varianten, falls Tom welche liefert.
