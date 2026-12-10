@@ -216,7 +216,7 @@ void spreadLayout()
     for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
         GROUP_Y[gi] = GROUPS[gi].y;
     for (int m = 0; m < Panel::NMODULE; m++) {
-        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH)   /* (laid out by hand: the plates, the filter, the chorus) */
+        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH || m == Panel::M_RV || m == Panel::M_LF)   /* (laid out by hand) */
             continue;
         std::vector<CDef *> cs;
         for (auto &d : CTRL)
@@ -1592,6 +1592,25 @@ static Geo geoOf(const Panel &pn, const CDef &d)
         default: break;
         }
     }
+    if (d.mod == Panel::M_RV) {                      /* REVERB: four knobs in a square (TIMEZONE: its era above them) */
+        const bool tz = (int)pn.proc.value(RV_SRC) == 3;
+        const float y0 = tz ? 124.0f : 104.0f, y1 = tz ? 198.0f : 196.0f, z = tz ? 54.0f : 64.0f;
+        switch (d.param) {
+        case RV_ERA: return {120.0f, 66.0f, 24.0f};
+        case RV_MIX: return {72.0f, y0, z};
+        case RV_DECAY: return {168.0f, y0, z};
+        case RV_MORPH: return {72.0f, y1, z};
+        case RV_PRE: return {168.0f, y1, z};
+        default: break;
+        }
+    }
+    if (d.mod == Panel::M_LF)                        /* LO-FI: two above, one between them below */
+        switch (d.param) {
+        case LF_WOW: return {50.0f, 104.0f, 56.0f};
+        case LF_DEPTH: return {120.0f, 104.0f, 56.0f};
+        case LF_DRIVE: return {85.0f, 196.0f, 56.0f};
+        default: break;
+        }
     return {d.x, d.y, d.size};
 }
 
