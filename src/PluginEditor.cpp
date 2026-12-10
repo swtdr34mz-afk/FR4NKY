@@ -104,10 +104,10 @@ const CDef CTRL[] = {
     {G_VOLUME, Panel::M_GLB, 58, 100, 62, CK_KNOB, "VOLUME"},
     {G_GLIDE, Panel::M_GLB, 148, 100, 48, CK_KNOB, "GLIDE"},
     {G_VINTAGE, Panel::M_GLB, 222, 100, 48, CK_KNOB, "VINTAGE"},
-    {G_VOICES, Panel::M_GLB, 48, 176, 22, CK_SEL, "VOICES", 56},
-    {G_UNISON, Panel::M_GLB, 112, 172, 26, CK_BTN, "UNISON"},
-    {G_DETUNE, Panel::M_GLB, 170, 172, 36, CK_KNOB, "DETUNE"},
-    {G_BEND, Panel::M_GLB, 228, 172, 36, CK_KNOB, "BEND"},
+    {G_VOICES, Panel::M_GLB, 44, 176, 22, CK_SEL, "VOICES", 56},
+    {G_UNISON, Panel::M_GLB, 106, 172, 26, CK_BTN, "UNISON"},
+    {G_DETUNE, Panel::M_GLB, 160, 172, 36, CK_KNOB, "DETUNE"},
+    {G_BEND, Panel::M_GLB, 210, 172, 36, CK_KNOB, "BEND"},
     /* DISTORTION */
     {DS_AMT, Panel::M_DS, 70, 150, 66, CK_KNOB, "AMOUNT"},
     /* CHORUS */
@@ -634,38 +634,44 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleOf(int m) const
         s.donor = donor;
         return s;
     };
+    /* the lab's look: every part on the same dark brushed steel, its donor shown by its colour (the glow along its
+     * edges, its displays, its name plate); SOLARIUM-23A's in its pale enamel, DRUMFRUIT's a lighter grey */
+    const uint32_t steelT = 0xff303337, steelB = 0xff222427, legend = 0xffe6e6e1, glass = 0xff07090b;
     auto donor = [&](int src) {
         switch (src) {
-        case S_P6: return mk(0xff2a2b2e, 0xff1c1d1f, 0xffeeeeea, 0xffff5a3c, 0xff1a0d0a, rvart::BLACK, 3, "PROBLEM 6");
-        case S_TG: return mk(0xff1d1d20, 0xff121213, 0xffdcdcea, 0xffffa526, 0xff1c1206, rvart::BLACK, 1, "TREEGONE");
-        case S_PP: return mk(0xff24304d, 0xff18203a, 0xffdfe6f5, 0xff6fd2ff, 0xff071422, rvart::DARK, 1, "PIPAPO");
-        case S_K37: return mk(0xff1b1918, 0xff121110, 0xfff0ebe2, 0xffffb54a, 0xff1d1206, rvart::BLACK, 3, "KONSEQUENT 73");
-        case S_DU: return mk(0xff0d4a5e, 0xff073140, 0xffe2f6fb, 0xff7dfff0, 0xff02161c, rvart::DARK, 0, "DURST");
-        case S_SC: return mk(0xff2c2e33, 0xff1f2124, 0xffe4e8f0, 0xff59a8ff, 0xff071226, rvart::DARK, 1, "SCH1T");
-        case S_SOL: return mk(0xffe6dcc2, 0xffd3c6a6, 0xff2a2622, 0xffffa531, 0xff1d1408, rvart::WHITE, 2, "SOLARIUM-23A");
-        case S_F5: return mk(0xff1f3440, 0xff15252f, 0xffe8eef0, 0xffff4b3a, 0xff1d0907, rvart::DARK, 3, "F1VE");
-        default: return mk(0xff222326, 0xff17181a, 0xffefefeb, 0xffffffff, 0xff101214, rvart::BLACK, 1, "ARIA");
+        case S_P6: return mk(steelT, steelB, legend, 0xffff7a2a, glass, rvart::BLACK, 1, "PROBLEM 6");
+        case S_TG: return mk(steelT, steelB, legend, 0xffffa526, glass, rvart::BLACK, 1, "TREEGONE");
+        case S_PP: return mk(steelT, steelB, legend, 0xff4fc3ff, glass, rvart::BLACK, 1, "PIPAPO");
+        case S_K37: return mk(steelT, steelB, legend, 0xffffb54a, glass, rvart::BLACK, 1, "KONSEQUENT 73");
+        case S_DU: return mk(steelT, steelB, legend, 0xff5fffe6, glass, rvart::BLACK, 1, "DURST");
+        case S_SC: return mk(steelT, steelB, legend, 0xff59a8ff, glass, rvart::BLACK, 1, "SCH1T");
+        case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A");
+        case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE");
+        default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "ARIA");
         }
     };
-    auto lab = mk(0xff34383c, 0xff26292c, 0xffd9dccb, 0xff9dff6a, 0xff06100a, rvart::DARK, 1, "FR4NKY LAB");
+    auto lab = mk(steelT, steelB, legend, 0xff9dff6a, glass, rvart::BLACK, 1, "FR4NKY LAB");
+    lab.glow = false;
     switch (m) {
     case M_OSC: return donor(oscSrc((int)proc.value(OSC_SRC)));
     case M_FLT: return donor(fltSrc((int)proc.value(FLT_SRC)));
     case M_PM: return donor(S_P6);
     case M_MOD: return donor(S_F5);
-    case M_LF: return donor(S_F5);
+    case M_LF: return donor(S_PP).withDonor("F1VE", 0xff4fc3ff);
     case M_CH: return donor(S_PP);
     case M_DL: return donor(S_AR);
     case M_SX: return donor(S_SOL);
-    case M_DS: return mk(0xff3a3c40, 0xff2c2e31, 0xffe6e3dc, 0xffff8a1f, 0xff1d1206, rvart::WHITE, 0, "DRUMFRUIT");
-    case M_MS: return mk(0xff37342f, 0xff29261f, 0xffeae2d2, 0xfff2b51c, 0xff1a1404, rvart::DARK, 0, "HEXENKESSEL");
+    case M_DS: return mk(0xff4a4c50, 0xff393b3f, legend, 0xffff8a1f, glass, rvart::BLACK, 1, "DRUMFRUIT");
+    case M_MS: return mk(steelT, steelB, legend, 0xff4fb0ff, glass, rvart::BLACK, 1, "HEXENKESSEL");
     case M_RV: {
         int rv = (int)proc.value(RV_SRC);
         if (rv == 1)
             return donor(S_PP);
         if (rv == 2)
             return donor(S_F5);
-        return mk(0xff12171a, 0xff0a0d0e, 0xffd8f0ff, 0xffb48cff, 0xff0b0718, rvart::CYAN, 1, "TIMEZONE");
+        auto t = mk(steelT, steelB, legend, 0xff6fa8ff, glass, rvart::BLACK, 1, "TIMEZONE");
+        t.glow = false;
+        return t;
     }
     default: return lab;
     }
@@ -718,7 +724,7 @@ void Fr4nkyPanel::layoutControls()
             owned.push_back(std::move(c));
         }
     auto bar = std::make_unique<PresetBar>(*this);
-    bar->setBounds(560, 22, 520, 40);
+    bar->setBounds(650, 20, 480, 44);
     live.push_back(bar.get());
     addAndMakeVisible(*bar);
     owned.push_back(std::move(bar));
@@ -819,33 +825,31 @@ void Fr4nkyPanel::paintOverChildren(Graphics &g)
 /* --------------------------------------------------------------------- the picture --- */
 namespace
 {
-/* a line of stitches across a seam: the lab's sutures between the parts */
+/* a seam between two parts: the gap closed by a row of steel staples, each set by hand (a little crooked) */
 void stitches(Graphics &g, Point<float> a, Point<float> b, int seed)
 {
     Random rnd(seed);
     const float len = a.getDistanceFrom(b);
     const auto dir = (b - a) / jmax(1.0f, len);
     const Point<float> nrm(-dir.y, dir.x);
-    /* the seam: a dark scar */
-    g.setColour(Colour(0xff0b0b0c).withAlpha(0.85f));
-    g.drawLine({a, b}, 2.4f);
-    g.setColour(Colour(0xff5a4a40).withAlpha(0.35f));
-    g.drawLine({a + nrm * 1.6f, b + nrm * 1.6f}, 0.8f);
-    /* the thread: waxed, dull, each stitch its own */
-    for (float t = 10.0f; t < len - 6.0f; t += 15.0f + rnd.nextFloat() * 3.0f) {
+    g.setColour(Colour(0xff060607).withAlpha(0.9f));
+    g.drawLine({a, b}, 3.0f);
+    for (float t = 6.0f; t < len - 4.0f; t += 11.0f + rnd.nextFloat() * 1.2f) {
         auto c = a + dir * t;
-        float l = 5.5f + rnd.nextFloat() * 1.5f, tilt = (rnd.nextFloat() - 0.5f) * 0.5f;
-        auto d = nrm * l + dir * tilt * l;
-        Path p;
-        p.startNewSubPath(c - d);
-        p.quadraticTo(c + dir * 1.5f, c + d);
-        g.setColour(Colours::black.withAlpha(0.5f));
-        g.strokePath(p, PathStrokeType(2.6f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation(0.8f, 1.2f));
-        g.setColour(Colour(0xffb9a88a).withMultipliedBrightness(0.8f + 0.3f * rnd.nextFloat()));
-        g.strokePath(p, PathStrokeType(1.7f, PathStrokeType::curved, PathStrokeType::rounded));
-        g.setColour(Colours::black.withAlpha(0.7f));
-        g.fillEllipse(Rectangle<float>(2.4f, 2.4f).withCentre(c - d));
-        g.fillEllipse(Rectangle<float>(2.4f, 2.4f).withCentre(c + d));
+        float half = 6.5f + rnd.nextFloat() * 0.8f, tilt = (rnd.nextFloat() - 0.5f) * 0.12f;
+        auto d = nrm * half + dir * tilt * half;
+        /* its holes, its shadow, the bent wire */
+        g.setColour(Colours::black.withAlpha(0.8f));
+        g.fillEllipse(Rectangle<float>(2.6f, 2.6f).withCentre(c - d));
+        g.fillEllipse(Rectangle<float>(2.6f, 2.6f).withCentre(c + d));
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.drawLine({c - d + Point<float>(0.6f, 1.3f), c + d + Point<float>(0.6f, 1.3f)}, 2.6f);
+        float lum = 0.75f + 0.25f * rnd.nextFloat();
+        g.setGradientFill(ColourGradient(Colour(0xffb9bec4).withMultipliedBrightness(lum), (c - d).x, (c - d).y - 1.0f,
+                                         Colour(0xff4c5156), (c - d).x, (c - d).y + 2.0f, false));
+        g.drawLine({c - d, c + d}, 2.0f);
+        g.setColour(Colours::white.withAlpha(0.25f * lum));
+        g.drawLine({c - d * 0.6f - Point<float>(0, 0.6f), c + d * 0.2f - Point<float>(0, 0.6f)}, 0.6f);
     }
 }
 
@@ -929,6 +933,21 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
             g.setColour(Colours::black.withAlpha(0.45f));
             g.drawVerticalLine((int)wood.getRight(), wood.getY(), wood.getBottom());
         }
+        /* its donor's colour: a soft glow along its two edges, as from a strip of light behind the plate */
+        if (st.glow) {
+            for (int side = 0; side < 2; side++) {
+                float x = side == 0 ? r.getX() : r.getRight();
+                float dir = side == 0 ? 1.0f : -1.0f;
+                g.setGradientFill(ColourGradient(st.accent.withAlpha(0.32f), x, 0, st.accent.withAlpha(0.0f), x + dir * 16.0f, 0, false));
+                g.fillRect(side == 0 ? r.withWidth(16.0f) : r.withLeft(r.getRight() - 16.0f));
+                g.setGradientFill(ColourGradient(st.accent.withAlpha(0.0f), 0, r.getY() + 6.0f, st.accent.withAlpha(0.0f), 0, r.getBottom() - 6.0f, false));
+                ColourGradient line(st.accent.withAlpha(0.0f), 0, r.getY() + 6.0f, st.accent.withAlpha(0.0f), 0, r.getBottom() - 6.0f, false);
+                line.addColour(0.2, st.accent.withAlpha(0.85f));
+                line.addColour(0.8, st.accent.withAlpha(0.85f));
+                g.setGradientFill(line);
+                g.fillRect(Rectangle<float>(side == 0 ? x + 1.0f : x - 2.5f, r.getY() + 6.0f, 1.5f, r.getHeight() - 12.0f));
+            }
+        }
         /* the top's bevel, the bottom's shade */
         g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), 0, r.getY(), Colours::transparentWhite, 0, r.getY() + 14.0f, false));
         g.fillRect(r.withHeight(14.0f));
@@ -938,7 +957,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     g.setColour(Colours::black.withAlpha(0.7f));
     g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.2f);
     /* its title (the zoom's click) */
-    const float left = st.material == 3 && !empty ? 26.0f : 12.0f;
+    const float left = 12.0f;
     auto title = Rectangle<float>(r.getX() + left, r.getY() + 7.0f, rvui::textWidth(rvui::font(Face::title, 17.0f), moduleTitle(m)) + 6.0f, 22.0f);
     if (!empty) {
         g.setColour(st.legend);
@@ -985,7 +1004,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
             continue;
         float cx = r.getX() + d.x, cy = r.getY() + d.y;
-        float fs = d.size >= 60 ? 13.0f : 11.5f;
+        float fs = d.size >= 60 ? 13.5f : (d.size >= 44 ? 13.0f : 12.0f);
         g.setFont(rvui::font(Face::label, fs));
         Rectangle<float> lr;
         if (d.kind == CK_KNOB)
@@ -1031,48 +1050,85 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
             g.fillRect(rnd.nextFloat() * W, rnd.nextFloat() * H, 1.0f, 1.0f);
         }
     }
-    /* the header: the lab's name plate, lit from below by its own little tube */
+    /* the header: one steel plate over the whole width, the name stamped big and polished, the presets in the
+     * middle, a cooling grille at the right */
     {
-        auto hp = Rectangle<float>(20, 12, 500, 60);
-        g.setColour(Colours::black.withAlpha(0.5f));
-        g.fillRoundedRectangle(hp.translated(1.5f, 2.5f), 6.0f);
-        g.setGradientFill(ColourGradient(Colour(0xff1c201d), hp.getX(), hp.getY(), Colour(0xff0d0f0e), hp.getX(), hp.getBottom(), false));
+        auto hp = Rectangle<float>(12, 8, (float)W - 24.0f, 68);
+        g.setColour(Colours::black.withAlpha(0.55f));
+        g.fillRoundedRectangle(hp.translated(1.5f, 3.0f), 6.0f);
+        g.setGradientFill(ColourGradient(Colour(0xff34373b), 0, hp.getY(), Colour(0xff1f2124), 0, hp.getBottom(), false));
         g.fillRoundedRectangle(hp, 6.0f);
-        g.setGradientFill(ColourGradient(Colour(0xff9dff6a).withAlpha(0.18f), hp.getCentreX(), hp.getBottom(), Colours::transparentBlack,
-                                         hp.getCentreX(), hp.getY(), false));
-        g.fillRoundedRectangle(hp.reduced(2.0f), 5.0f);
-        g.setFont(rvui::font(Face::logo, 44.0f));
-        g.setColour(Colour(0xff9dff6a).withAlpha(0.25f));
-        for (float d : {-1.5f, 1.5f})
-            g.drawText("FR4NKY", hp.withTrimmedLeft(18.0f).translated(d, 0.0f), Justification::centredLeft);
-        g.setColour(Colour(0xffe9ffe0));
-        g.drawText("FR4NKY", hp.withTrimmedLeft(18.0f), Justification::centredLeft);
-        g.setFont(rvui::font(Face::label, 13.0f));
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.8f));
-        g.drawText("THE MONSTER SYNTH LAB", hp.withTrimmedLeft(230.0f).withTrimmedTop(10.0f).withHeight(20.0f), Justification::centredLeft);
+        {
+            Random rnd(9);
+            for (float y = hp.getY(); y < hp.getBottom(); y += 1.5f) {
+                g.setColour((rnd.nextBool() ? Colours::white : Colours::black).withAlpha(0.012f + 0.02f * rnd.nextFloat()));
+                g.drawHorizontalLine((int)y, hp.getX() + 4.0f, hp.getRight() - 4.0f);
+            }
+        }
+        g.setColour(Colours::white.withAlpha(0.08f));
+        g.drawHorizontalLine((int)hp.getY() + 1, hp.getX() + 6.0f, hp.getRight() - 6.0f);
+        g.setColour(Colours::black.withAlpha(0.7f));
+        g.drawRoundedRectangle(hp.reduced(0.5f), 6.0f, 1.2f);
+        for (auto c : {Point<float>(hp.getX() + 10.0f, hp.getY() + 10.0f), Point<float>(hp.getX() + 10.0f, hp.getBottom() - 10.0f),
+                       Point<float>(hp.getRight() - 10.0f, hp.getY() + 10.0f), Point<float>(hp.getRight() - 10.0f, hp.getBottom() - 10.0f),
+                       Point<float>(600.0f, hp.getY() + 10.0f), Point<float>(600.0f, hp.getBottom() - 10.0f)})
+            rvui::drawScrew(g, c, 4.0f);
+        /* the name: big letters, polished steel, a dark edge and their shadow on the plate */
+        {
+            GlyphArrangement ga;
+            ga.addLineOfText(rvui::font(Face::logo, 58.0f), "FR4NKY", 52.0f, 63.0f);
+            Path name;
+            ga.createPath(name);
+            g.setColour(Colours::black.withAlpha(0.6f));
+            g.fillPath(name, AffineTransform::translation(1.5f, 2.5f));
+            auto nb = name.getBounds();
+            ColourGradient steel(Colour(0xffe9ebec), 0, nb.getY(), Colour(0xff7d8287), 0, nb.getBottom(), false);
+            steel.addColour(0.45, Colour(0xffc3c7ca));
+            steel.addColour(0.55, Colour(0xff8f9499));
+            g.setGradientFill(steel);
+            g.fillPath(name);
+            g.setColour(Colours::black.withAlpha(0.55f));
+            g.strokePath(name, PathStrokeType(1.0f));
+            g.setColour(Colours::white.withAlpha(0.35f));
+            g.strokePath(name, PathStrokeType(0.5f), AffineTransform::translation(-0.4f, -0.6f));
+        }
+        g.setFont(rvui::font(Face::label, 14.0f));
+        g.setColour(Colour(0xffd9dccb).withAlpha(0.85f));
+        g.drawText("THE MONSTER SYNTH LAB", Rectangle<float>(330, 26, 240, 18), Justification::centredLeft);
         g.setFont(rvui::font(Face::label, 11.0f));
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.5f));
-        g.drawText("BUILT FROM SWTDR34MZ PARTS", hp.withTrimmedLeft(230.0f).withTrimmedTop(30.0f).withHeight(18.0f), Justification::centredLeft);
-        /* a bolt of lightning: the moment it lives */
+        g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
+        g.drawText("BUILT FROM SWTDR34MZ PARTS", Rectangle<float>(330, 45, 240, 16), Justification::centredLeft);
+        /* a bolt of lightning, polished like the name */
         Path bolt;
-        float bx = hp.getRight() - 44.0f, by = hp.getY() + 10.0f;
-        bolt.startNewSubPath(bx + 12, by);
-        bolt.lineTo(bx, by + 22);
-        bolt.lineTo(bx + 9, by + 22);
-        bolt.lineTo(bx + 4, by + 40);
-        bolt.lineTo(bx + 20, by + 15);
-        bolt.lineTo(bx + 11, by + 15);
-        bolt.lineTo(bx + 17, by);
+        float bx = 565.0f, by = 20.0f;
+        bolt.startNewSubPath(bx + 14, by);
+        bolt.lineTo(bx, by + 25);
+        bolt.lineTo(bx + 10, by + 25);
+        bolt.lineTo(bx + 4, by + 46);
+        bolt.lineTo(bx + 23, by + 17);
+        bolt.lineTo(bx + 13, by + 17);
+        bolt.lineTo(bx + 20, by);
         bolt.closeSubPath();
-        g.setColour(Colour(0xff9dff6a).withAlpha(0.25f));
-        g.strokePath(bolt, PathStrokeType(4.0f));
-        g.setColour(Colour(0xffe9ffe0));
+        g.setColour(Colours::black.withAlpha(0.6f));
+        g.fillPath(bolt, AffineTransform::translation(1.2f, 2.0f));
+        g.setGradientFill(ColourGradient(Colour(0xffe9ebec), bx, by, Colour(0xff7d8287), bx, by + 46.0f, false));
         g.fillPath(bolt);
+        /* the grille: slanted slots punched through the plate, the dark behind them */
+        for (int i = 0; i < 22; i++) {
+            float x = 1215.0f + (float)i * 18.0f;
+            Path slot;
+            slot.startNewSubPath(x + 14.0f, 22.0f);
+            slot.lineTo(x, 62.0f);
+            g.setColour(Colours::white.withAlpha(0.10f));
+            g.strokePath(slot, PathStrokeType(8.0f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation(0.6f, 1.0f));
+            g.setColour(Colour(0xff050506));
+            g.strokePath(slot, PathStrokeType(7.0f, PathStrokeType::curved, PathStrokeType::rounded));
+        }
     }
     /* the voices' lamps beside the presets, the header's right: the lab's own small print */
     g.setFont(rvui::font(Face::label, 11.0f));
     g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
-    g.drawText("PRESET", Rectangle<float>(560, 4, 520, 16), Justification::centred);
+
     /* the parts */
     for (int m = 0; m < NMODULE; m++)
         drawModule(g, m, sc);
@@ -1090,11 +1146,9 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     seamV(M_MOD, M_GLB);
     for (int m = M_DS; m < M_MS; m++)
         seamV(m, m + 1);
-    stitches(g, {40.0f, 429.0f}, {1600.0f, 429.0f}, seed++);
-    stitches(g, {40.0f, 649.0f}, {1600.0f, 649.0f}, seed++);
     /* the chassis' rivets */
     for (float x : {8.0f, (float)W - 8.0f})
-        for (float y : {10.0f, 429.0f, 649.0f, (float)H - 10.0f})
+        for (float y : {429.0f, 649.0f, (float)H - 10.0f})
             rivet(g, {x, y}, 3.2f);
     /* the maker's tag, bottom right */
     rvui::drawTag(g, Rectangle<float>((float)W - 100.0f, (float)H - 19.0f, 80.0f, 18.0f));
@@ -1123,6 +1177,16 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
                 Point<float> c0 = bb.getCentre() + Point<float>(std::sin(a), -std::cos(a)) * (rr * 0.88f),
                              c1 = bb.getCentre() + Point<float>(std::sin(a), -std::cos(a)) * (rr * (t % 5 == 0 ? 1.0f : 0.96f));
                 g.drawLine({c0, c1}, t % 5 == 0 ? 1.3f : 0.8f);
+            }
+            if (kn->def.param == F_CUT) {            /* the big one: its donor's colour in a ring of light round it */
+                auto cc = bb.getCentre();
+                const float rr2 = bb.getWidth() * 0.5f;
+                ColourGradient ring(st.accent.withAlpha(0.0f), cc.x, cc.y, st.accent.withAlpha(0.0f), cc.x + rr2 * 1.18f, cc.y, true);
+                ring.addColour(0.62, st.accent.withAlpha(0.0f));
+                ring.addColour(0.80, st.accent.withAlpha(0.55f));
+                ring.addColour(0.88, st.accent.withAlpha(0.25f));
+                g.setGradientFill(ring);
+                g.fillEllipse(Rectangle<float>(rr2 * 2.36f, rr2 * 2.36f).withCentre(cc));
             }
             rvart::knobBody(g, Knob::capOf(bb), ks++, st.knob);
         } else if (auto *bt = dynamic_cast<Btn *>(c)) {
@@ -1163,15 +1227,16 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
     if (auto *d = Desktop::getInstance().getDisplays().getPrimaryDisplay())
         area = d->userArea;
     /* the first time: as large as the screen allows (90 % of its width, 85 % of its height); after that, its size */
-    double fit = jmin(area.getWidth() * 0.9 / W, area.getHeight() * 0.85 / H);
-    fit = jlimit(0.4, 1.6, fit);
+    const double screenMax = jmin(area.getWidth() / W, area.getHeight() / H) * 0.98;
+    double fit = jmin(1.0, area.getWidth() * 0.7 / W, area.getHeight() * 0.7 / H);
+    fit = jmax(0.4, fit);
     const double keptScale = (double)proc.uiScale.load();
     const bool keptSet = proc.uiScaleSet;
     setResizable(true, true);
-    setResizeLimits((int)(W * 0.4), (int)(H * 0.4), (int)(W * jmax(0.5, fit / 0.85 * 0.95)), (int)(H * jmax(0.5, fit / 0.85 * 0.95)));
+    setResizeLimits((int)(W * 0.4), (int)(H * 0.4), (int)(W * jmax(0.5, screenMax)), (int)(H * jmax(0.5, screenMax)));
     getConstrainer()->setFixedAspectRatio(W / H);
     double s = keptSet ? keptScale : winsize::last("FR4NKY", fit);
-    s = jlimit(0.4, fit / 0.85 * 0.95, s);
+    s = jlimit(0.4, jmax(0.4, screenMax), s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
 }

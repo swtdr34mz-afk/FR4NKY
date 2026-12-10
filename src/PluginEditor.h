@@ -52,6 +52,14 @@ public:
         rvart::Tone knob = rvart::BLACK;
         int material = 0;        /* 0 paint, 1 brushed metal, 2 cream enamel, 3 wood cheeks */
         juce::String donor;
+        bool glow = true;        /* its donor's colour along its edges */
+        Style withDonor(const char *d, uint32_t accentColour) const
+        {
+            Style s = *this;
+            s.donor = d;
+            s.accent = juce::Colour(accentColour);
+            return s;
+        }
     };
     Style styleOf(int m) const;
     int slotParam(int m) const;
