@@ -2,6 +2,9 @@
 
 ## Unreleased
 - New look for the whole lab: dark, heavy, rusty metal plates with bolted frames, stitched seams, a red TOUCH PLATES panel, green effects, an ochre MASTER and a glowing grille in the header; the empty slots show their cables hanging out
+- The controls spread over each part's whole plate, the knobs bigger where there is room
+- The small screens glow through scratched, dirty, sometimes cracked glass
+- The filter's patch plate reads again: its name in glowing green
 - The grille in the header glows with what you play (and smoulders slowly when you stop)
 - Each part keeps its donor's own panel colour and texture, aged into the lab's rusty frame
 - New DRONE part: a whole drone engine that runs by itself under what you play: DROHNE, SOLARIUM-23A's drones or FIKH-ST, each with all its programs (PROGRAM, RUN, PITCH, TONE, MOTION, LEVEL); it goes through the lab's effects with the voices

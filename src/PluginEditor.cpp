@@ -37,7 +37,7 @@ struct CDef {
     bool bipolar = false;
 };
 
-const CDef CTRL[] = {
+CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, at the first panel: spreadLayout) */
     /* OSCILLATORS */
     {O_WAVE_A, Panel::M_OSC, 80, 108, 72, CK_KNOB, "WAVE A"},
     {O_CHAR, Panel::M_OSC, 195, 108, 72, CK_KNOB, "CHARACTER"},
@@ -164,6 +164,177 @@ const CDef CTRL[] = {
     {PL_LEVEL, Panel::M_PL, 940, 160, 46, CK_KNOB, "LEVEL"},
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
+
+/* each part's plate (w, h) */
+const float PLATE[Panel::NMODULE][2] = {{620, 340}, {280, 340}, {680, 340}, {640, 210}, {210, 210}, {470, 210}, {250, 210}, {140, 266},
+                                        {240, 266}, {170, 266}, {260, 266}, {240, 266}, {250, 266}, {240, 266}, {600, 222}, {990, 222}};
+/* the groups' names over the controls: part, x0, x1, y */
+struct GDef {
+    int mod;
+    float x0, x1, y;
+    const char *name;
+};
+const GDef GROUPS[] = {{Panel::M_ENV, 26, 276, 64, "FILTER ENVELOPE"}, {Panel::M_ENV, 312, 562, 64, "AMP ENVELOPE"},
+                       {Panel::M_MOD, 115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT"}, {Panel::M_PM, 30, 250, 176, "DESTINATIONS"},
+                       {Panel::M_LFO, 16, 184, 144, "AMOUNT TO"}};
+float GROUP_Y[sizeof GROUPS / sizeof GROUPS[0]];   /* (where each group's line ended up) */
+/* how a part's layout was spread: x' = ax + (x - bx) * kx (and y), sizes * s */
+struct Spread {
+    float ax = 0, bx = 0, kx = 1, ay = 0, by = 0, ky = 1, s = 1;
+    float X(float x) const { return ax + (x - bx) * kx; }
+    float Y(float y) const { return ay + (y - by) * ky; }
+} SPREAD[Panel::NMODULE];
+
+/* the controls spread over the whole plate (below its title, above the effects' arrows), no empty band left: the
+ * positions pulled apart as far as fits, the knobs a little bigger where there is room (never more than the
+ * spacing grows, so nothing that was apart can touch) */
+void spreadLayout()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
+        GROUP_Y[gi] = GROUPS[gi].y;
+    for (int m = 0; m < Panel::NMODULE; m++) {
+        if (m == Panel::M_PL)
+            continue;
+        std::vector<CDef *> cs;
+        for (auto &d : CTRL)
+            if (d.mod == m)
+                cs.push_back(&d);
+        if (cs.empty())
+            continue;
+        const bool fx = m >= Panel::M_DS && m <= Panel::M_SX;
+        const float W = PLATE[m][0], H = PLATE[m][1];
+        const float x0 = 14.0f, x1 = W - 14.0f, y0 = 50.0f, y1 = H - (fx ? 30.0f : 14.0f);
+        float bx0 = 1e9f, bx1 = -1e9f, by0 = 1e9f, by1 = -1e9f;
+        for (auto *d : cs)
+            bx0 = jmin(bx0, d->x), bx1 = jmax(bx1, d->x), by0 = jmin(by0, d->y), by1 = jmax(by1, d->y);
+        for (auto &gd : GROUPS)
+            if (gd.mod == m)
+                bx0 = jmin(bx0, gd.x0), bx1 = jmax(bx1, gd.x1), by0 = jmin(by0, gd.y), by1 = jmax(by1, gd.y);
+        Spread sp;
+        sp.bx = (bx0 + bx1) * 0.5f, sp.by = (by0 + by1) * 0.5f;
+        sp.ax = (x0 + x1) * 0.5f, sp.ay = (y0 + y1) * 0.5f;
+        /* every control's box (with its name) and every group line, for a pull k and a knob growth s */
+        /* a group's line keeps its distance above the row it heads (the knobs' growth added) */
+        auto groupY = [&](const GDef &gd, float ky, float sg) {
+            float row = 1e9f;
+            for (auto *d : cs)
+                if (d->y > gd.y)
+                    row = jmin(row, d->y);
+            if (row > 1e8f)
+                return sp.ay + (gd.y - sp.by) * ky;
+            float up = 0.0f;                         /* (the tallest control on that row: how much it grew upwards) */
+            for (auto *d : cs)
+                if (std::abs(d->y - row) < 1.0f && (d->kind == CK_KNOB || d->kind == CK_BTN))
+                    up = jmax(up, d->size * 0.5f * (sg - 1.0f));
+            return sp.ay + (row - sp.by) * ky - (row - gd.y) - up;
+        };
+        auto boxes = [&](float kx, float ky, float sg) {
+            std::vector<Rectangle<float>> b;           /* (a control's body and its name apart: names may share room) */
+            for (auto *d : cs) {
+                const float cx = sp.ax + (d->x - sp.bx) * kx, cy = sp.ay + (d->y - sp.by) * ky;
+                const bool named = d->label[0] != 0;
+                switch (d->kind) {
+                case CK_KNOB: {
+                    const float z = d->size * sg;
+                    b.push_back(Rectangle<float>(z, z).withCentre({cx, cy}));
+                    b.push_back(named ? Rectangle<float>(72.0f, 15.0f).withCentre({cx, cy + z * 0.5f + 7.0f}) : Rectangle<float>());
+                    break;
+                }
+                case CK_BTN: {
+                    const float z = d->size * sg;
+                    b.push_back(Rectangle<float>(z * 1.5f, z + 10.0f).withCentre({cx, cy - 5.0f}));
+                    b.push_back(Rectangle<float>(66.0f, 15.0f).withCentre({cx, cy + z * 0.5f + 9.0f}));
+                    break;
+                }
+                default:
+                    b.push_back(Rectangle<float>(d->w, d->size).withCentre({cx, cy}));
+                    b.push_back(named ? Rectangle<float>(d->w, 15.0f).withCentre({cx, cy - d->size * 0.5f - 9.0f}) : Rectangle<float>());
+                    break;
+                }
+            }
+            for (auto &gd : GROUPS)
+                if (gd.mod == m) {
+                    const float cy = groupY(gd, ky, sg);
+                    b.push_back({sp.ax + (gd.x0 - sp.bx) * kx, cy - 7.0f, (gd.x1 - gd.x0) * kx, 14.0f});
+                }
+            return b;
+        };
+        /* the room: the plate below its title, or what the layout already took if that was more */
+        float rx0 = x0, rx1 = x1, ry0 = y0, ry1 = y1;
+        {
+            sp.ax = sp.bx, sp.ay = sp.by;            /* (as drawn) */
+            float cx0 = 1e9f, cx1 = -1e9f, cy0 = 1e9f, cy1 = -1e9f;
+            for (auto &b : boxes(1.0f, 1.0f, 1.0f))
+                if (!b.isEmpty())
+                    cx0 = jmin(cx0, b.getX()), cx1 = jmax(cx1, b.getRight()), cy0 = jmin(cy0, b.getY()), cy1 = jmax(cy1, b.getBottom());
+            rx0 = jmin(rx0, cx0), rx1 = jmax(rx1, cx1), ry0 = jmin(ry0, cy0), ry1 = jmax(ry1, cy1);
+            /* the layout spreads about the middle of its room */
+            sp.ax = sp.bx + (rx0 + rx1 - cx0 - cx1) * 0.5f, sp.ay = sp.by + (ry0 + ry1 - cy0 - cy1) * 0.5f;
+        }
+        auto inside = [&](float kx, float ky, float sg) {
+            for (auto &b : boxes(kx, ky, sg))
+                if (!b.isEmpty() && (b.getX() < rx0 - 0.5f || b.getRight() > rx1 + 0.5f || b.getY() < ry0 - 0.5f || b.getBottom() > ry1 + 0.5f))
+                    return false;
+            return true;
+        };
+        auto apart = [&](float kx, float ky, float sg) {
+            auto b = boxes(kx, ky, sg);
+            auto a0 = boxes(1.0f, 1.0f, 1.0f);   /* (pairs that touched as drawn may still: a name under its group line) */
+            for (size_t i = 0; i < b.size(); i++)
+                for (size_t j = i + 1; j < b.size(); j++)
+                    if (!b[i].isEmpty() && !b[j].isEmpty() && b[i].reduced(2.0f).intersects(b[j].reduced(2.0f)) &&
+                        !(i % 2 == 1 && j % 2 == 1 && j < cs.size() * 2 && a0[i].reduced(2.0f).intersects(a0[j].reduced(2.0f))))
+                        return false;
+            return true;
+        };
+        auto search = [&](auto ok, float lo, float hi) {
+            if (!ok(lo))
+                return lo;
+            for (int i = 0; i < 18; i++) {
+                const float mid = (lo + hi) * 0.5f;
+                (ok(mid) ? lo : hi) = mid;
+            }
+            return lo;
+        };
+        /* for a knob growth: the widest pull each way that still fits */
+        auto pulls = [&](float sg, float &kx, float &ky) {
+            kx = search([&](float k) { return k <= 1.0f || inside(k, 1.0f, sg); }, 1.0f, 1.8f);
+            ky = search([&](float k) { return k <= 1.0f || inside(1.0f, k, sg); }, 1.0f, 1.8f);
+            if (!inside(kx, 1.0f, sg))
+                kx = 1.0f;
+            if (!inside(1.0f, ky, sg))
+                ky = 1.0f;
+            return inside(kx, ky, sg) && apart(kx, ky, sg);
+        };
+        float kx = 1.0f, ky = 1.0f;
+        /* the knobs as big as the room allows (up to a third bigger), the rest of the room between them */
+        sp.s = search([&](float sg) { float a, b; return sg <= 1.0f || pulls(sg, a, b); }, 1.0f, 1.33f);
+        pulls(sp.s, kx, ky);
+        sp.kx = kx, sp.ky = ky;
+        {
+            /* the whole of it in the middle of its room (a pull that only moved one row off-centre is undone here) */
+            float cx0 = 1e9f, cx1 = -1e9f, cy0 = 1e9f, cy1 = -1e9f;
+            for (auto &b : boxes(kx, ky, sp.s))
+                if (!b.isEmpty())
+                    cx0 = jmin(cx0, b.getX()), cx1 = jmax(cx1, b.getRight()), cy0 = jmin(cy0, b.getY()), cy1 = jmax(cy1, b.getBottom());
+            sp.ax += (rx0 + rx1 - cx0 - cx1) * 0.5f;
+            sp.ay += (ry0 + ry1 - cy0 - cy1) * 0.5f;
+        }
+        for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
+            if (GROUPS[gi].mod == m)
+                GROUP_Y[gi] = groupY(GROUPS[gi], ky, sp.s);
+        for (auto *d : cs) {
+            d->x = sp.X(d->x), d->y = sp.Y(d->y);
+            if (d->kind == CK_KNOB || d->kind == CK_BTN)
+                d->size *= sp.s;
+        }
+        SPREAD[m] = sp;
+    }
+}
 
 /* a control's label as the part's donor names it */
 String labelOf(const Panel &pn, const CDef &c)
@@ -330,6 +501,110 @@ private:
 };
 
 /* ------------------------------------------- a selector: a little glass display, a click lists the choices --- */
+/* a small screen that has seen the lab: phosphor glowing through dirty, scratched, sometimes cracked glass, the
+ * scanlines showing, its corners burnt dark; each one wrecked its own way (`seed`) */
+static void wreckedScreen(Graphics &g, Rectangle<float> b, Colour ink, const String &txt, Justification just, float fontH, int seed, bool arrow)
+{
+    Random r(seed * 7919 + 13);
+    g.setColour(Colours::black.withAlpha(0.6f));
+    g.fillRoundedRectangle(b, 3.5f);
+    auto in = b.reduced(1.5f);
+    g.setColour(Colour(0xff050605));
+    g.fillRoundedRectangle(in, 2.5f);
+    {
+        Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(in.toNearestInt());
+        /* the phosphor's haze behind the text */
+        g.setGradientFill(ColourGradient(ink.withAlpha(0.26f), in.getCentreX(), in.getCentreY(), ink.withAlpha(0.03f), in.getX(), in.getY(), true));
+        g.fillRect(in);
+        /* the text: its bloom (soft copies round it), then the lit strokes, a hot core */
+        const auto tr = in.reduced(6.0f, 0.0f).withTrimmedRight(arrow ? 9.0f : 0.0f).toNearestInt();
+        g.setFont(rvui::font(Face::mono, fontH));
+        {
+            /* the bloom: the text blurred wide (drawn small and blown up), twice */
+            const int bw = jmax(1, tr.getWidth()), bh = jmax(1, tr.getHeight());
+            Image glow(Image::ARGB, jmax(1, bw / 3), jmax(1, bh / 3), true);
+            {
+                Graphics gg(glow);
+                gg.addTransform(AffineTransform::scale(1.0f / 3.0f));
+                gg.setFont(rvui::font(Face::mono, fontH));
+                gg.setColour(ink);
+                gg.drawFittedText(txt, Rectangle<int>(0, 0, bw, bh), just, 1, 0.8f);
+            }
+            g.setColour(Colours::black.withAlpha(0.9f));
+            g.drawImage(glow, tr.toFloat().expanded(3.0f), RectanglePlacement::stretchToFit);
+        }
+        g.setColour(ink.brighter(0.35f));
+        g.drawFittedText(txt, tr, just, 1, 0.8f);
+        g.setColour(ink.interpolatedWith(Colours::white, 0.6f).withAlpha(0.2f));
+        g.drawFittedText(txt, tr, just, 1, 0.8f);
+        if (arrow) {
+            Path tri;
+            float cx = in.getRight() - 8.0f, cy = in.getCentreY();
+            tri.addTriangle(cx - 3.5f, cy - 2.0f, cx + 3.5f, cy - 2.0f, cx, cy + 2.5f);
+            g.setColour(ink.withAlpha(0.75f));
+            g.fillPath(tri);
+        }
+        /* scanlines */
+        g.setColour(Colours::black.withAlpha(0.15f));
+        for (float y = in.getY() + 1.0f; y < in.getBottom(); y += 2.0f)
+            g.drawHorizontalLine((int)y, in.getX(), in.getRight());
+        /* a dead stripe now and then */
+        if (r.nextFloat() < 0.35f) {
+            const float x = in.getX() + in.getWidth() * (0.15f + 0.7f * r.nextFloat());
+            g.setColour(Colours::black.withAlpha(0.3f));
+            g.fillRect(x, in.getY(), 1.0f + r.nextFloat(), in.getHeight());
+        }
+        /* burnt corners */
+        for (int k = 0; k < 2; k++) {
+            const bool left = r.nextBool();
+            const Point<float> c(left ? in.getX() : in.getRight(), r.nextBool() ? in.getY() : in.getBottom());
+            const float rad = in.getHeight() * (0.5f + r.nextFloat() * 0.7f);
+            g.setGradientFill(ColourGradient(Colour(0xff0a0603).withAlpha(0.55f), c.x, c.y, Colours::transparentBlack, c.x + rad, c.y, true));
+            g.fillRect(in);
+        }
+        /* the glass: grime, scratches, sometimes a crack */
+        for (int k = 0; k < 10; k++) {
+            const float d = 0.6f + r.nextFloat() * 1.6f;
+            g.setColour((r.nextBool() ? Colour(0xff8a8170) : Colour(0xff2a2218)).withAlpha(0.15f + 0.3f * r.nextFloat()));
+            g.fillEllipse(in.getX() + r.nextFloat() * in.getWidth(), in.getY() + r.nextFloat() * in.getHeight(), d, d);
+        }
+        for (int k = 0; k < 3; k++) {
+            const float x0 = in.getX() + r.nextFloat() * in.getWidth(), y0 = in.getY() + r.nextFloat() * in.getHeight();
+            const float len = 8.0f + r.nextFloat() * in.getWidth() * 0.4f, a = -0.5f + r.nextFloat();
+            g.setColour(Colours::white.withAlpha(0.06f + 0.08f * r.nextFloat()));
+            g.drawLine(x0, y0, x0 + std::cos(a) * len, y0 + std::sin(a) * len, 0.5f);
+        }
+        if (r.nextFloat() < 0.45f) {
+            Path crack;
+            Point<float> p(r.nextBool() ? in.getX() : in.getRight(), in.getY() + r.nextFloat() * in.getHeight());
+            crack.startNewSubPath(p);
+            const float dir = p.x < in.getCentreX() ? 1.0f : -1.0f;
+            for (int k = 0; k < 6; k++) {
+                p += Point<float>(dir * (4.0f + r.nextFloat() * 9.0f), (r.nextFloat() - 0.5f) * 7.0f);
+                crack.lineTo(p);
+                if (r.nextFloat() < 0.3f) {
+                    crack.startNewSubPath(p);
+                    crack.lineTo(p + Point<float>(dir * (3.0f + r.nextFloat() * 6.0f), (r.nextFloat() - 0.5f) * 10.0f));
+                    crack.startNewSubPath(p);
+                }
+            }
+            g.setColour(Colours::black.withAlpha(0.55f));
+            g.strokePath(crack, PathStrokeType(1.1f));
+            g.setColour(Colours::white.withAlpha(0.42f));
+            g.strokePath(crack, PathStrokeType(0.6f), AffineTransform::translation(0.4f, -0.4f));
+        }
+        /* the lit strokes shine through the dirt */
+        g.setColour(ink.brighter(0.5f).withAlpha(0.55f));
+        g.drawFittedText(txt, tr, just, 1, 0.8f);
+        /* its reflection, soft */
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.07f), in.getX(), in.getY(), Colours::transparentWhite, in.getX(), in.getCentreY(), false));
+        g.fillRect(in.withHeight(in.getHeight() * 0.5f));
+    }
+    g.setColour(Colours::black.withAlpha(0.8f));
+    g.drawRoundedRectangle(in, 2.5f, 1.0f);
+}
+
 class Sel : public Component, public Panel::Live
 {
 public:
@@ -353,20 +628,7 @@ public:
     {
         auto b = getLocalBounds().toFloat();
         auto st = pn.styleOf(def.mod);
-        g.setColour(Colours::black.withAlpha(0.55f));
-        g.fillRoundedRectangle(b, 3.5f);
-        g.setGradientFill(ColourGradient(st.glass.darker(0.6f), 0, b.getY(), st.glass.darker(0.9f), 0, b.getBottom(), false));
-        g.fillRoundedRectangle(b.reduced(1.5f), 2.5f);
-        g.setColour(Colours::white.withAlpha(0.06f));
-        g.fillRoundedRectangle(b.reduced(2.0f).withHeight(b.getHeight() * 0.42f), 2.0f);
-        g.setColour(st.accent);
-        g.setFont(rvui::font(Face::mono, jmin(14.5f, b.getHeight() * 0.62f)));
-        g.drawFittedText(text(), getLocalBounds().reduced(7, 0).withTrimmedRight(8), Justification::centredLeft, 1, 0.8f);
-        Path tri;   /* (it opens a list) */
-        float cx = b.getRight() - 9.0f, cy = b.getCentreY();
-        tri.addTriangle(cx - 3.5f, cy - 2.0f, cx + 3.5f, cy - 2.0f, cx, cy + 2.5f);
-        g.setColour(st.accent.withAlpha(0.7f));
-        g.fillPath(tri);
+        wreckedScreen(g, b, st.accent, text(), Justification::centredLeft, jmin(14.5f, b.getHeight() * 0.62f), def.param * 31 + def.mod, true);
     }
     void poll() override
     {
@@ -553,13 +815,7 @@ public:
     {
         auto b = getLocalBounds().toFloat();
         auto st = pn.styleOf(def.mod);
-        g.setColour(Colours::black.withAlpha(0.5f));
-        g.fillRoundedRectangle(b, 3.0f);
-        g.setColour(st.glass.darker(0.85f));
-        g.fillRoundedRectangle(b.reduced(1.5f), 2.0f);
-        g.setColour(st.accent);
-        g.setFont(rvui::font(Face::mono, 13.0f));
-        g.drawFittedText(text(), getLocalBounds().reduced(4, 0), Justification::centred, 1, 0.75f);
+        wreckedScreen(g, b, st.accent, text(), Justification::centred, 13.0f, def.param * 17 + 5, false);
     }
     void poll() override
     {
@@ -1268,6 +1524,7 @@ private:
 /* ======================================================================================= the panel === */
 Fr4nkyPanel::Fr4nkyPanel(Fr4nkyProcessor &p) : proc(p)
 {
+    spreadLayout();
     setLookAndFeel(&look);
     setOpaque(true);
     layoutControls();
@@ -1881,6 +2138,33 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         g.reduceClipRegion(clip);
         g.setOpacity(1.0f);                          /* (an image takes the last colour's alpha: the plate is solid) */
         g.drawImage(materialOf(m, st.art, sc), r, RectanglePlacement::stretchToFit);
+        if (m == M_FLT) {
+            /* the patch plate's name, painted over in the lab's glowing green (the stamped letters were lost in the dark) */
+            const auto t = Rectangle<float>(128.0f, 20.0f).withCentre({r.getX() + 117.0f, r.getY() + 299.0f});
+            g.setGradientFill(ColourGradient(Colour(0xf01b1c1d), t.getCentreX(), t.getCentreY(), Colour(0x001b1c1d), t.getRight() + 6.0f, t.getCentreY(), true));
+            g.fillRect(t.expanded(8.0f, 3.0f));
+            GlyphArrangement ga;
+            ga.addFittedText(rvui::font(Face::title, 17.0f), "SPECTRUM NC_23", t.getX(), t.getY(), t.getWidth(), t.getHeight(), Justification::centred, 1, 0.85f);
+            Path tx;
+            ga.createPath(tx);
+            Image bl(Image::ARGB, 48, 10, true);   /* its glow: the letters small and blown up */
+            {
+                Graphics gg(bl);
+                gg.addTransform(AffineTransform::translation(-t.getX(), -t.getY()).scaled(48.0f / t.getWidth(), 10.0f / t.getHeight()));
+                gg.setColour(Colour(0xff7dff3a));
+                gg.fillPath(tx);
+            }
+            g.setColour(Colours::black.withAlpha(0.6f));
+            g.drawImage(bl, t.expanded(10.0f, 7.0f), RectanglePlacement::stretchToFit);
+            g.setColour(Colours::black.withAlpha(0.6f));
+            g.fillPath(tx, AffineTransform::translation(0.6f, 1.0f));
+            g.setColour(Colour(0xff8dff4a));
+            g.fillPath(tx);
+            Random wr(23);                            /* worn: the paint chipped here and there */
+            g.setColour(Colour(0xff1b1c1d).withAlpha(0.7f));
+            for (int k = 0; k < 26; k++)
+                g.fillEllipse(t.getX() + wr.nextFloat() * t.getWidth(), t.getY() + 2.0f + wr.nextFloat() * (t.getHeight() - 4.0f), 0.8f + wr.nextFloat() * 1.6f, 0.8f + wr.nextFloat() * 1.2f);
+        }
     }
     /* its title (the zoom's click) */
     const float left = 12.0f;
@@ -1939,21 +2223,16 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     g.setColour(st.legend.withAlpha(0.75f));
     auto group = [&](float x0, float x1, float y, const char *n) {
         float tw = rvui::textWidth(g.getCurrentFont(), n);
+        const auto &sp = SPREAD[m];                  /* (moved with the controls) */
+        x0 = sp.X(x0), x1 = sp.X(x1);
         float cx = r.getX() + (x0 + x1) * 0.5f, yy = r.getY() + y;
         g.drawText(n, Rectangle<float>(tw + 4.0f, 14.0f).withCentre({cx, yy}), Justification::centred);
         g.drawHorizontalLine((int)yy, r.getX() + x0, cx - tw * 0.5f - 6.0f);
         g.drawHorizontalLine((int)yy, cx + tw * 0.5f + 6.0f, r.getX() + x1);
     };
-    if (m == M_ENV) {
-        group(26, 276, 64, "FILTER ENVELOPE");
-        group(312, 562, 64, "AMP ENVELOPE");
-    } else if (m == M_MOD) {
-        group(115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT");
-    } else if (m == M_PM) {
-        group(30, 250, 176, "DESTINATIONS");
-    } else if (m == M_LFO) {
-        group(16, 184, 144, "AMOUNT TO");
-    }
+    for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
+        if (GROUPS[gi].mod == m)
+            group(GROUPS[gi].x0, GROUPS[gi].x1, GROUP_Y[gi], GROUPS[gi].name);
 }
 
 void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
