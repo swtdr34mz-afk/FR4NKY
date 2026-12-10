@@ -67,6 +67,16 @@ public:
     juce::Rectangle<float> moduleRect(int m) const;
     juce::String moduleTitle(int m) const;
     juce::Rectangle<float> plateOf(int m) const;   /* its donor's name plate (the click) */
+    /* the parts broken off at a corner: where, how big, which way the plate lies from there */
+    struct Broken {
+        juce::Point<float> corner;
+        float size;
+        float dx, dy;
+    };
+    std::vector<Broken> brokenCorners() const;
+    static void brokenCorner(juce::Graphics &, const Broken &);
+    /* where it sparks from under the parts */
+    std::vector<juce::Point<float>> sparkPoints() const;
 
 private:
     void timerCallback() override;

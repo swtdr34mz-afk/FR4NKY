@@ -8,6 +8,8 @@ filters from PROBLEM 6, TREEGONE, PIPAPO (pre/post drive), KONSEQUENT 73, DURST,
 PROBLEM 6 poly mod + pan spread; F1VE mod section; effects: DRUMFRUIT distortion, PIPAPO chorus/hall, F1VE lo-fi/plate,
 ARIA diffusion delay, TIMEZONE, SOLARIUM-23A effector, HEXENKESSEL master (comp + DJ filter). 16 factory presets.
 
+**Look (10.12.2026):** built on the first design after a reference image: dark brushed steel parts with their donor's glow, steel staples, neck bolts, kV meter, welds, patch, stickers, broken corners with animated sparks (SparkLayer), cobwebs. Beta label taken off while the look is being finished; put `beta` back on PR #1 to post beta2.
+
 **Next (stage 2):** drone segments (SOLARIUM-23A, FIKH-ST) + SOLARIUM touch plates; drums (DRUMFRUIT, HEXENKESSEL) as
 their own sound source on MIDI notes; the winner of the Discord poll as a new donor; then ?-menu with tooltips, manual,
 Mac installer check, homepage card, release. Later: Arcade extras (lightning lever, breeding, monster portrait), nerd
