@@ -7,8 +7,8 @@ seed = int(sys.argv[4]) if len(sys.argv) > 4 else 1
 rng = np.random.default_rng(seed)
 SS = 4; N = SZ * SS
 cx, R = 0.5 * N, 0.30 * N            # body radius
-t = 0.50                              # how flat a horizontal circle looks (the view's tilt)
-ytop, H = 0.34 * N, 0.33 * N          # the top's centre, the body's height
+t = float(__import__("os").environ.get("TILT", "0.50"))   # how flat a horizontal circle looks (the view's tilt)
+ytop, H = float(__import__("os").environ.get("YT", "0.34")) * N, float(__import__("os").environ.get("HB", "0.33")) * N          # the top's centre, the body's height
 LOBES, AMP = 8, 0.06
 light = np.array([-0.55, -0.45, 0.70]); light /= np.linalg.norm(light)
 view = np.array([0, -0.45, 0.89]); view /= np.linalg.norm(view)
@@ -88,8 +88,16 @@ for f in range(NF):
     rr = np.hypot(xx - cx, (yy - ytop) / t); aa = np.arctan2((yy - ytop) / t, xx - cx)
     rimz = (rr < rad(aa, ph)) & (rr > R * 0.78)
     lip = np.clip(1 - np.abs(rr - R * 0.80) / (0.025 * N), 0, 1) * (0.25 + 0.6 * np.clip(-np.sin(aa) * 0.8 - np.cos(aa) * 0.5, 0, 1))
-    band = np.clip(np.cos(aa - math.atan2(-0.6, -0.8)), 0, 1) ** 6 * 0.35
-    arr[rimz] += (lip[rimz] + band[rimz] * 0.6)[:, None]
+    # the fluted rim slopes down and out: each flute catches the lamp on its own side
+    drd = -R * AMP * LOBES * np.sin(LOBES * (aa - ph))
+    an = aa - np.arctan2(drd, rad(aa, ph))          # where the rim's surface faces, round the knob
+    la = math.atan2(-0.45, -0.55)
+    facing = np.cos(an - la)
+    band = np.clip(facing, 0, 1) ** 4 * 0.55 + np.clip(facing, 0, 1) ** 30 * 0.6 + np.clip(-facing, 0, 1) ** 6 * 0.08
+    # brighter towards its outer edge (more slope), dark in the flutes' valleys
+    out = np.clip((rr - R * 0.78) / (R * 0.25), 0, 1)
+    valley = 0.75 + 0.25 * np.cos(LOBES * (aa - ph))
+    arr[rimz] += (lip[rimz] + band[rimz] * out[rimz] * valley[rimz])[:, None]
     cap = rr < R * 0.76
     alu = ALU * (0.92 + 0.08 * np.cos(aa - ph) * 0)          # (the light stays, the cap turns under it)
     arr[cap] = np.stack([alu[cap] * 0.97, alu[cap] * 0.98, alu[cap]], 1)
@@ -100,7 +108,7 @@ for f in range(NF):
     dr = ImageDraw.Draw(img)
     # the pointer: a white dot on the rim
     pa = ph - math.pi / 2
-    px, py = cx + R * 0.88 * math.cos(pa), ytop + t * R * 0.88 * math.sin(pa)
+    px, py = cx + R * 1.04 * math.cos(pa), ytop + t * R * 1.04 * math.sin(pa)
     d = 0.022 * N
     dr.ellipse([px - d, py - d * t * 1.3, px + d, py + d * t * 1.3], fill=(238, 236, 228))
     img = img.resize((SZ, SZ), Image.LANCZOS)
