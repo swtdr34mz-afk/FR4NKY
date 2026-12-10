@@ -12,15 +12,15 @@ namespace fk
 namespace
 {
 const char *const SRC_NAMES[NSRC] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T",
-                                     "SOLARIUM-23A", "F1VE", "ARIA"};
-const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL};
-const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_F5, S_AR};
-const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T", "SOLARIUM-23A"};
-const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T", "F1VE", "ARIA"};
+                                     "SOLARIUM-23A", "F1VE", "ARIA", "YR-1998"};
+const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_YR, S_SOL};   /* (YR-1998's oscillators in SCH1T's place) */
+const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR};   /* (SCH1T's filter taken out)*/
+const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "YR-1998", "SOLARIUM-23A"};
+const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "ARIA"};
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
 const char *const C_DS[] = {"EMPTY", "DRUMFRUIT"};
-const char *const C_CH[] = {"EMPTY", "PIPAPO"};
+const char *const C_CH[] = {"EMPTY", "PIPAPO", "PROBLEM 6", "F1VE"};
 const char *const C_LF[] = {"EMPTY", "F1VE"};
 const char *const C_DL[] = {"EMPTY", "ARIA"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE"};
@@ -42,11 +42,11 @@ const char *const C_VOICES[] = {"8", "16"};
 
 const ParamInfo P[NP] = {
     {"osc_src", "OSC Donor", 0, 6, 6, K_CHOICE, C_OSC},
-    {"flt_src", "FILTER Donor", 0, 7, 0, K_CHOICE, C_FLT},
+    {"flt_src", "FILTER Donor", 0, 6, 0, K_CHOICE, C_FLT},
     {"pm_src", "POLY MOD Slot", 0, 1, 1, K_CHOICE, C_PM},
     {"mod_src", "MOD Slot", 0, 1, 1, K_CHOICE, C_MOD},
     {"ds_src", "DISTORTION Slot", 0, 1, 0, K_CHOICE, C_DS},
-    {"ch_src", "CHORUS Slot", 0, 1, 1, K_CHOICE, C_CH},
+    {"ch_src", "CHORUS Slot", 0, 3, 1, K_CHOICE, C_CH},
     {"lf_src", "LO-FI Slot", 0, 1, 0, K_CHOICE, C_LF},
     {"dl_src", "DELAY Slot", 0, 1, 1, K_CHOICE, C_DL},
     {"rv_src", "REVERB Slot", 0, 3, 3, K_CHOICE, C_RV},
@@ -172,6 +172,9 @@ const ParamInfo P[NP] = {
     {"pl_rel", "Plates Release", 0, 1, 0.45f, K_KNOB, nullptr},
     {"pl_level", "Plates Level", 0, 1, 0.7f, K_KNOB, nullptr},
     {"fx_order", "FX Order", 0, 719, 0, K_INT, nullptr},
+    {"dr_cut", "Drone Cutoff", 0, 1, 1.0f, K_KNOB, nullptr},
+    {"l_retrig", "LFO Retrigger", 0, 1, 0, K_SWITCH, nullptr},
+    {"l2_retrig", "LFO 2 Retrigger", 0, 1, 0, K_SWITCH, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */
@@ -249,6 +252,7 @@ const char *charLabel(int src)
     case S_K37: return "MIX DRIVE";
     case S_SOL: return "PULSE W";
     case S_DU: return "GROUP";
+    case S_YR: return "DETUNE";
     default: return "VARIATION";
     }
 }
@@ -259,6 +263,8 @@ static int stepOf(float v, int n)
 }
 void waveText(int src, float v, char *out, int len)
 {
+    const bool oscB = (src & 0x100) != 0;   /* (src | 0x100: OSC B's) */
+    src &= 0xff;
     switch (src) {
     case S_P6:
     case S_K37: {
@@ -274,6 +280,12 @@ void waveText(int src, float v, char *out, int len)
         break;
     }
     case S_SC: std::snprintf(out, (size_t)len, "%s", SC_WAVES[stepOf(v, 6)]); break;
+    case S_YR: {      /* YR-1998: OSC 1's seven, OSC 2's four */
+        static const char *const A[] = {"SUPER SAW", "TRI MOD", "NOISE", "FEEDBACK", "SQUARE", "SAW", "TRI"};
+        static const char *const B[] = {"SQUARE", "SAW", "TRI", "NOISE"};
+        std::snprintf(out, (size_t)len, "%s", oscB ? B[stepOf(v, 4)] : A[stepOf(v, 7)]);
+        break;
+    }
     default: std::snprintf(out, (size_t)len, "%d %%", (int)std::lround(v * 100.0f)); break;
     }
 }

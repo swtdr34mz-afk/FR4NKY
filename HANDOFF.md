@@ -28,3 +28,9 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - `dart::skin()` lädt sie; `materialOf` nimmt pro Modul sein Stück (DS→DELAY-, LF→CHORUS-, DRONE→ENVELOPES-Platte, leere Slots → die leeren Slots des Bildes).
 - Schweißnähte, Sticker, Spinnweben, eigene Klammern (außer bei umsortierten Effekten: Naht-Streifen aus dem Bild) sind aus.
 - Offen: VU-Meter im Header (unser flaches kV-Meter liegt über dem gemalten VU), neue Vorlagen für Modul-Varianten, falls Tom welche liefert.
+
+## Stand 10.12.2026 abends (PR #2, beta-1)
+- PR #1 wurde um 21:04 gemergt (trotz hold); PR #2 trägt alles danach. Beta-Downloads >10 MB: Homepage tools/beta.py lädt sie als Pre-Release ins Homepage-Repo und verlinkt sie.
+- Neu: DRONE CUTOFF, LFO-RETRIG, CHORUS-Slot mit PROBLEM 6 / F1VE, PIPAPO HALL neu (dsp/HqHall.h), LO-FI als Bandmaschine (dsp/f5/Fx.h lofi), YR-1998-Oszillatoren statt SCH1T (Engine.cpp case S_YR), SCH1T-Filter raus, CRUISE mit Moog-Knöpfen.
+- Offen: YR-1998 hat noch SCH1T-Optik als Platzhalter (eigene Panel-Art/Knöpfe aus dem YR-Repo greifen); PIPAPO-Chorus ohne Stereo; VU-Meter im Header; Bride Choir nutzte TIMEZONE CHROM (Glitches = gewollt).
+- tests: FR4NKY_PROBE="<Preset>" (+ FR4NKY_SET="i=v,...", FR4NKY_NOPLATES/ONLYPLATES) schreibt /tmp/probe.raw (Stereo, interleaved).

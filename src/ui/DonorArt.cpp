@@ -13,7 +13,7 @@ namespace
 {
 const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "LAB", "SOX", "DRO", "FK", "PCB"};
 /* whose knobs: the lab's own parts wear PROBLEM 6's */
-const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "AR", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
+const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "K37", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
 /* each donor's knob travel (degrees, end to end) */
 const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
 
@@ -27,13 +27,20 @@ juce::Image load(const juce::String &name)
 }
 
 /* a strip of square frames (kept as a JPEG): each frame's round knob cut out with a soft edge */
-juce::Image strip(const juce::Image &rgb)
+juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {})
 {
     if (!rgb.isValid())
         return {};
     juce::Image out = rgb.convertedToFormat(juce::Image::ARGB);
     const int fs = out.getHeight();
     std::vector<juce::uint8> mask((size_t)(fs * fs));
+    if (outline.isValid() && outline.getWidth() == fs && outline.getHeight() == fs) {
+        /* the knob's own outline (cap and skirt, cut by tools/donor-art/knobmask.py): no panel round it */
+        juce::Image::BitmapData mb(outline, juce::Image::BitmapData::readOnly);
+        for (int y = 0; y < fs; y++)
+            for (int x = 0; x < fs; x++)
+                mask[(size_t)(y * fs + x)] = mb.getPixelColour(x, y).getBrightness() > 0.0f ? (juce::uint8)juce::roundToInt(mb.getPixelColour(x, y).getBrightness() * 255.0f) : 0;
+    } else
     for (int y = 0; y < fs; y++)
         for (int x = 0; x < fs; x++) {
             const float dx = (float)x + 0.5f - 0.5f * (float)fs, dy = (float)y + 0.5f - 0.5f * (float)fs;
@@ -58,6 +65,8 @@ struct Store {
         bool loaded = false;
         juce::Image surf, big, k[4];
         int nk = 0;
+        bool cut = false;            /* (its knobs cut out to their outline: they need their own shadow)*/
+        float cutScale = 1.0f, cutDy = 0.0f;   /* (and fill their place: how much bigger, how far down) */
         juce::Colour mean{0xff2a2c2f};
     } art[NART];
     juce::Image grime, skins[18];
@@ -74,10 +83,25 @@ struct Store {
             juce::String n = NAME[juce::jlimit(0, NART - 1, id)];
             a.surf = load(n + "_surf.jpg").convertedToFormat(juce::Image::RGB);
             juce::String kn = KNOBS[juce::jlimit(0, NART - 1, id)];
-            a.big = strip(load(kn + "_big.jpg"));
+            a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"));
+            if (auto mk = load(kn + "_k0_mask.png"); mk.isValid()) {
+                a.cut = true;
+                /* the knob's extent in its frame (from its outline): made to fill its place, centred */
+                juce::Image::BitmapData mb(mk, juce::Image::BitmapData::readOnly);
+                int y0 = mk.getHeight(), y1 = 0;
+                for (int y = 0; y < mk.getHeight(); y++)
+                    for (int x = 0; x < mk.getWidth(); x++)
+                        if (mb.getPixelColour(x, y).getBrightness() > 0.5f)
+                            y0 = juce::jmin(y0, y), y1 = juce::jmax(y1, y);
+                const float fs = (float)mk.getHeight(), hgt = (float)(y1 - y0 + 1) / fs, mid = ((float)(y0 + y1 + 1) * 0.5f) / fs;
+                if (hgt > 0.2f) {
+                    a.cutScale = juce::jlimit(1.0f, 1.6f, 0.94f / hgt);
+                    a.cutDy = (0.5f - mid) * a.cutScale;
+                }
+            }
             for (int i = 0; i < 4; i++)
                 if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
-                    a.k[a.nk++] = strip(im);
+                    a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"));
             if (a.surf.isValid()) {
                 juce::Image::BitmapData bd(a.surf, juce::Image::BitmapData::readOnly);
                 double r = 0, g = 0, b = 0;
@@ -238,9 +262,23 @@ bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int 
     const float step = juce::degreesToRadians(SWEEP[juce::jlimit(0, NART - 1, id)]) / (float)(n - 1);
     const float rot = (fpos - (float)i) * step + twist;
     auto frame = strip.getClippedImage({i * fs, 0, fs, fs});
-    const float s = r.getWidth() / (float)fs;
+    float s = r.getWidth() / (float)fs;
+    if (a.cut) {
+        /* a cut-out knob fills its place: its frame holds room round it (cap near the top, the foot low) */
+        s *= a.cutScale;
+        r = r.translated(0.0f, r.getHeight() * a.cutDy);
+    }
     juce::Graphics::ScopedSaveState ss(g);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    if (a.cut) {
+        /* a knob cut to its outline throws its own soft shadow down and to the right, onto whatever plate it sits on */
+        for (int k = 0; k < 4; k++) {
+            const float o = r.getWidth() * (0.025f + 0.02f * (float)k);
+            g.setColour(juce::Colours::black.withAlpha(0.22f));
+            g.drawImageTransformed(frame, juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs).rotated(rot).scaled(s * (1.0f + 0.02f * (float)k))
+                                              .translated(r.getCentreX() + o * 0.6f, r.getCentreY() + o), true);
+        }
+    }
     g.setOpacity(1.0f);
     g.drawImageTransformed(frame, juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs)
                                       .rotated(rot)

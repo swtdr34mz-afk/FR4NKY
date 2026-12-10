@@ -70,6 +70,34 @@ namespace fk
 {
 using tg::clampf;
 using tg::fexp2;
+
+/* YR-1998's oscillators (its OSC 1 and OSC 2, after the JP-8000's): the super saw's seven saws, their offsets and its
+ * detune and mix curves as measured on the hardware, the high-pass at the played pitch that keeps it clean */
+static const float YR_OFF[7] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f, 0.01991221f, 0.06216538f, 0.10745242f};
+static float yrDetune(float x)
+{
+    return ((((((((((10028.7312891634f * x - 50818.8652045924f) * x + 111363.4808729368f) * x - 138150.6761080548f) * x
+             + 106649.6679158292f) * x - 53046.9642751875f) * x + 17019.9518580080f) * x - 3425.0836591318f) * x
+             + 404.2703938388f) * x - 24.1878824391f) * x + 0.6717417634f) * x + 0.0030115596f;
+}
+static inline float yrBlep(float t, float dt)
+{
+    if (t < dt) { const float x = t / dt; return x + x - x * x - 1.0f; }
+    if (t > 1.0f - dt) { const float x = (t - 1.0f) / dt; return x * x + x + x + 1.0f; }
+    return 0.0f;
+}
+static inline float yrSaw(float t, float dt) { return 2.0f * t - 1.0f - yrBlep(t, dt); }
+static inline float yrSquare(float t, float dt, float pw)
+{
+    float y = t < pw ? 1.0f : -1.0f;
+    y += yrBlep(t, dt);
+    float t2 = t - pw;
+    if (t2 < 0.0f)
+        t2 += 1.0f;
+    return y - yrBlep(t2, dt);
+}
+static inline float yrTri(float t) { return 4.0f * std::fabs(t - 0.5f) - 1.0f; }
+static inline float yrWrap(float t) { return t - std::floor(t); }
 using tg::flushDn;
 using tg::maxf;
 using tg::minf;
@@ -242,13 +270,19 @@ void Engine::prepare(double sampleRate, int maxBlock)
         chorus = std::make_unique<pk::Fx>();
         hall = std::make_unique<pk::Fx>();
         lofi = std::make_unique<f5::Effect>();
+        chorusF5 = std::make_unique<f5::Effect>();
         plate = std::make_unique<f5::Plate>();
         solFx[0] = std::make_unique<sol::EffectSlot>();
         solFx[1] = std::make_unique<sol::EffectSlot>();
     }
     chorus->prepare(sr);
     hall->prepare(sr);
+    hqHall.prepare(sr);
     lofi->prepare(sr);
+    chorusF5->prepare(sr);
+    chP6.l.assign(8192, 0.0f);
+    chP6.r.assign(8192, 0.0f);
+    chP6.clear();
     plate->prepare(sr);
     solFx[0]->prepare(sr, 0x2342u);
     solFx[1]->prepare(sr, 0x2342u + 77u);
@@ -271,6 +305,10 @@ void Engine::prepare(double sampleRate, int maxBlock)
 /* --------------------------------------------------------------- the notes --- */
 void Engine::start(Voice &v, int note, float vel, float det, float pan, float ug, int id)
 {
+    if (P[L2_RETRIG] >= 0.5f) {                      /* (its own LFO 2 starts over with the key) */
+        static const float START2[5] = {0.25f, 0.5f, 0.5f, 0.0f, 0.0f};
+        v.l2ph = START2[std::max(0, std::min(4, (int)P[L2_SHAPE]))];
+    }
     const bool legato = v.on && v.gate;
     v.on = true;
     v.gate = true;
@@ -351,6 +389,11 @@ void Engine::noteOn(int note, float vel)
         return;
     }
     const int id = (int)(++idN & 0x7fffffff);
+    if (P[L_RETRIG] >= 0.5f) {                       /* (the LFO starts over: from its zero, rising) */
+        static const float START[5] = {0.25f, 0.5f, 0.0f, 0.0f, 0.0f};
+        lfoPh = START[std::max(0, std::min(4, (int)P[L_SHAPE]))];
+        lfoSh = tg::rndF(lfoSeed);
+    }
     if (P[G_UNISON] >= 0.5f) {
         const float d = P[G_DETUNE] * P[G_DETUNE] * 0.45f, ug = 0.55f;
         for (int u = 0; u < 4; u++)
@@ -423,7 +466,10 @@ void Engine::panic()
     if (chorus) {
         chorus->clear();
         hall->clear();
+        hqHall.clear();
         lofi->clear();
+        chorusF5->clear();
+        chP6.clear();
         plate->clear();
         solFx[0]->clear();
         solFx[1]->clear();
@@ -964,6 +1010,76 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
                 }
             }
             break;
+        case S_YR: {                                 /* YR-1998's OSC 1 */
+            const int w = stepOf(wA, 7);
+            const float c1 = clampf(chr + waveModA, 0.0f, 1.0f);
+            if (w == 0) {                            /* SUPER SAW: seven saws, the JP's curves, fat and glued */
+                const float ssd = yrDetune(c1), c2 = 0.82f;
+                const float sc = -0.55366f * c2 + 0.99785f, ss = -0.73764f * c2 * c2 + 1.2841f * c2 + 0.044372f;
+                float acc = 0.0f;
+                for (int j = 0; j < 7; j++) {
+                    const float inc = minf(incA * (1.0f + YR_OFF[j] * ssd), 0.45f);
+                    acc += yrSaw(v.yr[j], inc + 1e-6f) * (j == 3 ? sc : ss);
+                    v.yr[j] += inc;
+                    if (v.yr[j] >= 1.0f) {
+                        v.yr[j] -= 1.0f;
+                        if (j == 3) {
+                            wr = 1;
+                            wd = minf(v.yr[3] / incA, 0.999f);
+                        }
+                    }
+                }
+                const float hpA = 1.0f / (1.0f + TWO_PI * incA);   /* (the high-pass at the played pitch: no mud from the beating) */
+                const float y = hpA * (v.yrHy + acc - v.yrHx);
+                v.yrHx = acc;
+                v.yrHy = y;
+                a = softT(y * 0.62f) * 0.95f;        /* (a hair of the JP's output stage: the saws glued together) */
+            } else {
+                float ph = v.pha + incA;
+                if (ph >= 1.0f) {
+                    ph -= 1.0f;
+                    wr = 1;
+                    wd = minf(ph / incA, 0.999f);
+                }
+                v.pha = ph;
+                switch (w) {
+                case 1: {                            /* TRI MOD: three triangles drifting round each other */
+                    const float tmS = c1 * c1 * 0.035f, pm = 0.15f * std::sin(TWO_PI * ph * 2.0f);
+                    a = (yrTri(yrWrap(v.yrT[0] + pm)) + yrTri(yrWrap(v.yrT[1] - pm)) + yrTri(yrWrap(v.yrT[2] + pm * 0.5f))) * -0.42f;
+                    v.yrT[0] = yrWrap(v.yrT[0] + incA);
+                    v.yrT[1] = yrWrap(v.yrT[1] + incA * (1.0f + tmS));
+                    v.yrT[2] = yrWrap(v.yrT[2] + incA * (1.0f - tmS));
+                    break;
+                }
+                case 2: {                            /* NOISE: coloured by DETUNE */
+                    const float nc = 0.02f + 0.98f * c1 * c1;
+                    v.yrN += nc * (tg::rndF(v.seed) - v.yrN);
+                    a = v.yrN * (1.0f + 2.0f * (1.0f - nc)) * 0.7f;
+                    break;
+                }
+                case 3: {                            /* FEEDBACK: a saw fed back through a line a period long */
+                    const float sw = yrSaw(ph, incA + 1e-6f);
+                    const float len = clampf(1.25f / incA, 2.0f, 4094.0f);
+                    float rp = (float)v.yrFw - len;
+                    while (rp < 0.0f)
+                        rp += 4096.0f;
+                    const int i0 = (int)rp;
+                    const float fr = rp - (float)i0;
+                    const float d = v.yrFb[i0] + (v.yrFb[(i0 + 1) & 4095] - v.yrFb[i0]) * fr;
+                    v.yrFl += 0.45f * (d - v.yrFl);
+                    const float y = sw + c1 * 0.97f * std::tanh(v.yrFl * 1.4f);
+                    v.yrFb[v.yrFw] = y;
+                    v.yrFw = (v.yrFw + 1) & 4095;
+                    a = y * 0.5f;
+                    break;
+                }
+                case 4: a = yrSquare(ph, incA + 1e-6f, clampf(0.5f - 0.45f * c1, 0.05f, 0.5f)); break;
+                case 5: a = yrSaw(ph, incA + 1e-6f); break;
+                default: a = yrTri(ph); break;
+                }
+            }
+            break;
+        }
         case S_SOL:
         case S_PP:
         case S_DU: {
@@ -1008,6 +1124,22 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
                 b = std::sin(TWO_PI * v.ob.ph);
             } else
                 b = v.ob.tick(tab, wbB, incB, rs, w2, d2);
+            break;
+        }
+        case S_YR: {                                 /* YR-1998's OSC 2 */
+            float ph = rs >= 0.0f ? incB * rs : v.phb + incB;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            v.phb = ph;
+            switch (stepOf(wB, 4)) {
+            case 0: b = yrSquare(ph, incB + 1e-6f, 0.5f); break;
+            case 1: b = yrSaw(ph, incB + 1e-6f); break;
+            case 2: b = yrTri(ph); break;
+            default:
+                v.yrN2 += 0.5f * (tg::rndF(v.seed) - v.yrN2);
+                b = v.yrN2 * 1.4f;
+                break;
+            }
             break;
         }
         default: {
@@ -1124,9 +1256,53 @@ void Engine::fxRender(float *L, float *R, int n)
         }
         case 1: {
             /* CHORUS */
-            const int ch = P[CH_SRC] >= 0.5f ? 1 : 0;
-            if (ch) {
-                if (!chWas)
+            const int ch = (int)std::lround(P[CH_SRC]);
+            if (ch == 2) {                               /* PROBLEM 6's */
+                if (chWas != 2)
+                    chP6.clear();
+                auto &c = chP6;
+                const float hz = 0.08f * fexp2(P[CH_RATE] * 6.0f), depth = P[CH_DEPTH], mix = P[CH_MIX];
+                const float k = 1.0f - std::exp(-2.0f * 3.14159265f * 7000.0f / sr);
+                const unsigned M = 8191u;
+                auto rd = [&](const std::vector<float> &b, float d) {
+                    const float pos = (float)c.w - d;
+                    const int i0 = (int)std::floor(pos);
+                    const float fr = pos - (float)i0;
+                    return b[(unsigned)i0 & M] * (1.0f - fr) + b[(unsigned)(i0 + 1) & M] * fr;
+                };
+                for (int i = 0; i < n; i++) {
+                    float tl = c.ph, tr = c.ph + 0.25f;
+                    if (tr >= 1.0f)
+                        tr -= 1.0f;
+                    tl = 1.0f - 4.0f * std::fabs(tl - 0.5f);
+                    tr = 1.0f - 4.0f * std::fabs(tr - 0.5f);
+                    c.l[c.w & M] = L[i];
+                    c.r[c.w & M] = R[i];
+                    const float wl = rd(c.l, (0.0065f + 0.0042f * depth * tl) * sr), wr = rd(c.r, (0.0065f + 0.0042f * depth * tr) * sr);
+                    c.w++;
+                    c.lpl += (wl - c.lpl) * k;
+                    c.lpr += (wr - c.lpr) * k;
+                    const float l = L[i], r = R[i];
+                    L[i] = l * (1.0f - 0.35f * mix) + c.lpr * mix * 0.85f;   /* crossed: wider */
+                    R[i] = r * (1.0f - 0.35f * mix) + c.lpl * mix * 0.85f;
+                    c.ph += hz / sr;
+                    if (c.ph >= 1.0f)
+                        c.ph -= 1.0f;
+                }
+            } else if (ch == 3) {                        /* F1VE's (its effect 1 as a chorus), blended by LEVEL */
+                if (chWas != 3)
+                    chorusF5->clear();
+                std::copy(L, L + n, tL.begin());
+                std::copy(R, R + n, tR.begin());
+                chorusF5->set(true, f5::FX_CHORUS, P[CH_RATE] * 127.0f, P[CH_DEPTH] * 127.0f, 0.62f * 127.0f, false, 120.0f, 0.0f);
+                chorusF5->process(tL.data(), tR.data(), n);
+                const float m = P[CH_MIX];
+                for (int i = 0; i < n; i++) {
+                    L[i] += (tL[(size_t)i] - L[i]) * m;
+                    R[i] += (tR[(size_t)i] - R[i]) * m;
+                }
+            } else if (ch == 1) {
+                if (chWas != 1)
                     chorus->clear();
                 pk::FxSet s;
                 s.dist = 0.0f;
@@ -1180,21 +1356,18 @@ void Engine::fxRender(float *L, float *R, int n)
             const int rv = (int)P[RV_SRC];
             if (rv != rvWas) {
                 hall->clear();
+        hqHall.clear();
                 plate->clear();
                 tz_reset(reverb);
                 rvEra = -1;
             }
-            if (rv == 1) {                                   /* PIPAPO's hall: its 8-line network */
-                pk::FxSet s;
-                s.chLevel = 0.0f;
-                s.dlLevel = 0.0f;
-                s.rvLevel = P[RV_MIX] * 1.2f;
-                s.rvTime = P[RV_DECAY];
-                s.rvSize = 0.3f + 0.7f * P[RV_MORPH];
-                s.rvPre = P[RV_PRE];
-                s.route = pk::FR_PARALLEL;
-                hall->set(s);
-                hall->process(L, R, n);
+            if (rv == 1) {                                   /* PIPAPO's hall, made anew: a smooth modulated 8-line hall */
+                hqHall.process(L, R, tL.data(), tR.data(), n, P[RV_MORPH], P[RV_DECAY], P[RV_PRE]);
+                const float m = P[RV_MIX] * 1.1f;
+                for (int i = 0; i < n; i++) {
+                    L[i] += m * tL[(size_t)i];
+                    R[i] += m * tR[(size_t)i];
+                }
             } else if (rv == 2) {                            /* F1VE's plate (Dattorro's) */
                 plate->set(true, P[RV_MIX] * 127.0f, (1.0f - P[RV_MORPH]) * 127.0f, P[RV_PRE] * 127.0f, P[RV_DECAY] * 127.0f, 0.0f);
                 plate->process(L, R, n);

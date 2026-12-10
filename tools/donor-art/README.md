@@ -14,3 +14,7 @@ Each FR4NKY part shows its donor's knobs and panel finish. They are rendered fro
 
 `src/ui/DonorArt.cpp` draws the nearest frame, turned by the rest of the step, and builds each part's surface
 (donor grain, the lamp over the whole panel, grime gathering at the edges, scratches, rust).
+
+## Check before committing knob strips
+Every strip must turn: the first and the last frame must differ (a strip cut from a knob whose parameter the grab
+did not sweep stays still in the plugin). `python3 tools/donor-art/checkstrips.py res/art` lists any that don't.

@@ -1,7 +1,17 @@
 # Changes
 
 ## Unreleased
+- New OSCILLATORS donor YR-1998 in SCH1T's place: its seven OSC 1 waves with the real super saw (seven saws, the JP's detune and mix curves, glued), TRI MOD, NOISE, FEEDBACK; OSC 2's square, saw, triangle, noise
+- New: DRONE has a low-pass CUTOFF made for drones (24 dB, a soft edge, a slow glide)
+- New: RETRIG switches for LFO 1 and LFO 2: the LFO starts over with each key
+- New: the CHORUS slot takes PROBLEM 6's chorus (wide, crossed bucket brigades) or F1VE's
+- PIPAPO's hall made anew: a smooth, dense, modulated hall
+- LO-FI ages the sound like an old tape machine: wow and flutter, the top worn away, a head bump, warm saturation, a little hiss, now and then a soft dropout - its level kept
+- CRUISE's parts wear the fluted knobs too
+- SCH1T's filter taken out of the FILTER slot
 - New look for the whole lab: dark, heavy, rusty metal plates with bolted frames, stitched seams, a red TOUCH PLATES panel, green effects, an ochre MASTER and a glowing grille in the header; the empty slots show their cables hanging out
+- The smaller knobs turn again (they had been cut from a knob that never moved)
+- KONSEQUENT 73's parts wear the classic fluted black knobs with brushed aluminium caps
 - The controls spread over each part's whole plate, the knobs bigger where there is room
 - The small screens glow through scratched, dirty, sometimes cracked glass
 - The filter's patch plate reads again: its name in glowing green

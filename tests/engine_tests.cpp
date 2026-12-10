@@ -1,3 +1,5 @@
+#include <cstring>
+#include <string>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 /* FR4NKY's engine tests, without JUCE: every factory monster at three rates, every oscillator donor with every filter
@@ -175,9 +177,59 @@ int main()
         e.setParam(k, preset(1).v[k]);
     for (int src : {DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC})
         e.setParam(src, 1);
+    /* YR-1998's oscillators: each of OSC 1's seven and OSC 2's four, a chord, finite and sounding */
+    for (int w = 0; w < 7; w++) {
+        for (int k = 0; k < NP; k++)
+            e.setParam(k, info(k).def);
+        e.setParam(OSC_SRC, 5);
+        e.setParam(O_WAVE_A, (w + 0.5f) / 7.0f);
+        e.setParam(O_WAVE_B, ((w % 4) + 0.5f) / 4.0f);
+        e.setParam(O_CHAR, 0.7f);
+        std::snprintf(name, sizeof name, "YR-1998 osc 1 wave %d, osc 2 wave %d", w, w % 4);
+        check(name, play(e, 48000.0, 256, 3, 6));
+    }
     e.setParam(FX_ORDER, 517);
     check("effects reordered, all on", play(e, 48000.0, 512, 3, 10));
     e.setParam(FX_ORDER, 0);
+    if (std::getenv("FR4NKY_PROBE")) {
+        /* a preset played with keys and the touch plates held: 20 s to a raw file, the loudest jumps listed */
+        int pi = 0;
+        for (int i = 0; i < presetCount(); i++)
+            if (std::string(preset(i).name) == std::getenv("FR4NKY_PROBE"))
+                pi = i;
+        for (int k = 0; k < NP; k++)
+            e.setParam(k, preset(pi).v[k]);
+        if (const char *z = std::getenv("FR4NKY_SET")) {   /* "index=value,index=value" */
+            for (const char *q = z; q && *q; q = std::strchr(q, ',') ? std::strchr(q, ',') + 1 : nullptr) {
+                int k; float v;
+                if (std::sscanf(q, "%d=%f", &k, &v) == 2)
+                    e.setParam(k, v);
+            }
+        }
+        e.prepare(48000.0, 512);
+        for (int n : {48, 55, 60, 64})
+            e.noteOn(n, 0.8f);
+        if (!std::getenv("FR4NKY_NOPLATES"))
+            e.stage2.platesDown.store(1u | 1u << 4);
+        if (std::getenv("FR4NKY_ONLYPLATES"))
+            for (int n : {48, 55, 60, 64})
+                e.noteOff(n);
+        std::vector<float> L(512), R(512);
+        FILE *f = std::fopen("/tmp/probe.raw", "wb");
+        float prev = 0.0f;
+        for (int b = 0; b < 20 * 48000 / 512; b++) {
+            e.render(L.data(), R.data(), 512);
+            for (int i = 0; i < 512; i++) { std::fwrite(&L[(size_t)i], 4, 1, f); std::fwrite(&R[(size_t)i], 4, 1, f); }
+            for (int i = 0; i < 512; i++) {
+                const float dlt = std::fabs(L[(size_t)i] - prev);
+                prev = L[(size_t)i];
+                if (dlt > 0.08f)
+                    std::printf("jump %.3f at %.3f s\n", dlt, (b * 512 + i) / 48000.0);
+            }
+        }
+        std::fclose(f);
+        return 0;
+    }
     /* stage 2: every drone program of every donor sounds by itself (no key), stays finite and below 0 dBFS;
        the touch plates play SOLARIUM's VCOs */
     {
@@ -190,6 +242,35 @@ int main()
                 std::snprintf(name, sizeof name, "drone %s: %s", info(DR_SRC).choices[src], droneProgName(src, p));
                 check(name, play(e, 48000.0, 512, 0, 30), 0.003f);
             }
+        /* the drone's cutoff: down low, the highs are gone (the difference signal: far less energy), still finite */
+        {
+            auto hf = [&](float cut) {
+                e.setParam(DR_SRC, (float)DR_DROHNE);
+                e.setParam(DR_PROG, 1);
+                e.setParam(DR_CUT, cut);
+                e.prepare(48000.0, 512);
+                std::vector<float> L(512), R(512);
+                double h = 0.0, prev = 0.0;
+                bool fin = true;
+                for (int b = 0; b < 2 * 48000 / 512; b++) {
+                    e.render(L.data(), R.data(), 512);
+                    for (int i = 0; i < 512; i++) {
+                        fin = fin && std::isfinite(L[(size_t)i]);
+                        if (b > 48000 / 512)            /* (after the glide) */
+                            h += (L[(size_t)i] - prev) * (L[(size_t)i] - prev);
+                        prev = L[(size_t)i];
+                    }
+                }
+                return fin ? h : -1.0;
+            };
+            const double open = hf(1.0f), low = hf(0.25f);
+            Result r;
+            r.finite = open > 0.0 && low >= 0.0 && low < open * 0.2;
+            r.peak = 0.5f;
+            std::printf("drone cutoff: highs open %.4g, at 0.25 %.4g\n", open, low);
+            check("drone cutoff takes the highs away", r);
+            e.setParam(DR_CUT, 1.0f);
+        }
         e.setParam(DR_SRC, 0);
         e.prepare(48000.0, 512);
         e.stage2.platesDown.store(1u | 1u << 7);

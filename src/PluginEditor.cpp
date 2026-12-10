@@ -81,14 +81,16 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {AE_R, Panel::M_ENV, 536, 118, 50, CK_KNOB, "RELEASE"},
     {A_VEL, Panel::M_ENV, 596, 118, 44, CK_KNOB, "VELO"},
     /* LFO 1 */
-    {L_RATE, Panel::M_LFO, 55, 100, 54, CK_KNOB, "RATE"},
-    {L_SHAPE, Panel::M_LFO, 145, 88, 24, CK_SEL, "SHAPE", 94},
-    {L_PITCH, Panel::M_LFO, 40, 172, 38, CK_KNOB, "PITCH"},
-    {L_FILT, Panel::M_LFO, 100, 172, 38, CK_KNOB, "FILTER"},
-    {L_WAVE, Panel::M_LFO, 160, 172, 38, CK_KNOB, "WAVE"},
+    {L_RATE, Panel::M_LFO, 52, 94, 48, CK_KNOB, "RATE"},
+    {L_SHAPE, Panel::M_LFO, 145, 82, 24, CK_SEL, "SHAPE", 94},
+    {L_RETRIG, Panel::M_LFO, 145, 110, 16, CK_BTN, "RETRIG"},
+    {L_PITCH, Panel::M_LFO, 40, 176, 36, CK_KNOB, "PITCH"},
+    {L_FILT, Panel::M_LFO, 100, 176, 36, CK_KNOB, "FILTER"},
+    {L_WAVE, Panel::M_LFO, 160, 176, 36, CK_KNOB, "WAVE"},
     /* F1VE's MOD */
-    {L2_RATE, Panel::M_MOD, 52, 96, 50, CK_KNOB, "LFO 2 RATE"},
-    {L2_SHAPE, Panel::M_MOD, 52, 172, 22, CK_SEL, "LFO 2", 84},
+    {L2_RATE, Panel::M_MOD, 52, 84, 44, CK_KNOB, "LFO 2 RATE"},
+    {L2_RETRIG, Panel::M_MOD, 52, 134, 20, CK_BTN, "RETRIG"},
+    {L2_SHAPE, Panel::M_MOD, 52, 182, 22, CK_SEL, "", 84},
     {M1_SRC, Panel::M_MOD, 175, 64, 24, CK_SEL, "", 120},
     {M1_DST, Panel::M_MOD, 320, 64, 24, CK_SEL, "", 120},
     {M1_AMT, Panel::M_MOD, 425, 64, 32, CK_KNOB, "", 0, true},
@@ -152,10 +154,11 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     /* DRONE */
     {DR_PROG, Panel::M_DR, 160, 66, 28, CK_SEL, "PROGRAM", 240},
     {DR_RUN, Panel::M_DR, 340, 64, 30, CK_BTN, "RUN"},
-    {DR_PITCH, Panel::M_DR, 70, 158, 62, CK_KNOB, "PITCH", 0, true},
-    {DR_TONE, Panel::M_DR, 200, 158, 62, CK_KNOB, "TONE", 0, true},
-    {DR_MOTION, Panel::M_DR, 330, 158, 62, CK_KNOB, "MOTION", 0, true},
-    {DR_LEVEL, Panel::M_DR, 470, 150, 76, CK_KNOB, "LEVEL"},
+    {DR_PITCH, Panel::M_DR, 62, 158, 58, CK_KNOB, "PITCH", 0, true},
+    {DR_TONE, Panel::M_DR, 170, 158, 58, CK_KNOB, "TONE", 0, true},
+    {DR_MOTION, Panel::M_DR, 278, 158, 58, CK_KNOB, "MOTION", 0, true},
+    {DR_CUT, Panel::M_DR, 392, 152, 70, CK_KNOB, "CUTOFF"},
+    {DR_LEVEL, Panel::M_DR, 510, 152, 70, CK_KNOB, "LEVEL"},
     /* TOUCH PLATES */
     {PL_OCT, Panel::M_PL, 790, 52, 26, CK_SEL, "OCTAVE", 90},
     {PL_WAVE_A, Panel::M_PL, 870, 66, 46, CK_KNOB, "WAVE A"},
@@ -164,6 +167,21 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {PL_LEVEL, Panel::M_PL, 940, 160, 46, CK_KNOB, "LEVEL"},
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
+
+/* whether the part's donor has this control (the others are hidden, names and all) */
+static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
+{
+    const int fsrc = fltSrc((int)proc.value(FLT_SRC));
+    if (d.param == F_POST)
+        return fsrc == S_PP;
+    if (d.param == F_SPREAD)
+        return fsrc == S_AR;
+    if (d.param == RV_ERA)
+        return (int)proc.value(RV_SRC) == 3;
+    if (d.param == CH_TYPE || d.param == CH_MODE || d.param == CH_FB)   /* (PIPAPO's own; the others: rate, depth, level) */
+        return (int)proc.value(CH_SRC) == 1;
+    return true;
+}
 
 /* each part's plate (w, h) */
 const float PLATE[Panel::NMODULE][2] = {{620, 340}, {280, 340}, {680, 340}, {640, 210}, {210, 210}, {470, 210}, {250, 210}, {140, 266},
@@ -176,7 +194,7 @@ struct GDef {
 };
 const GDef GROUPS[] = {{Panel::M_ENV, 26, 276, 64, "FILTER ENVELOPE"}, {Panel::M_ENV, 312, 562, 64, "AMP ENVELOPE"},
                        {Panel::M_MOD, 115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT"}, {Panel::M_PM, 30, 250, 176, "DESTINATIONS"},
-                       {Panel::M_LFO, 16, 184, 144, "AMOUNT TO"}};
+                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}};
 float GROUP_Y[sizeof GROUPS / sizeof GROUPS[0]];   /* (where each group's line ended up) */
 /* how a part's layout was spread: x' = ax + (x - bx) * kx (and y), sizes * s */
 struct Spread {
@@ -808,7 +826,7 @@ public:
         if (def.param == O_CHAR)
             charText(src, pn.proc.value(O_CHAR), b, 64);
         else
-            waveText(src, pn.proc.value(def.param), b, 64);
+            waveText(src | (def.param == O_WAVE_B ? 0x100 : 0), pn.proc.value(def.param), b, 64);
         return b;
     }
     void paint(Graphics &g) override
@@ -1084,6 +1102,7 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         case S_K37: return mk(steelT, steelB, legend, 0xffffb54a, glass, rvart::BLACK, 1, "KONSEQUENT 73", dart::K37);
         case S_DU: return mk(steelT, steelB, legend, 0xff5fffe6, glass, rvart::BLACK, 1, "DURST", dart::DU);
         case S_SC: return mk(steelT, steelB, legend, 0xff59a8ff, glass, rvart::BLACK, 1, "SCH1T", dart::SC);
+        case S_YR: return mk(steelT, steelB, legend, 0xffff3b30, glass, rvart::BLACK, 1, "YR-1998", dart::SC);
         case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A", dart::SOL);
         case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE", dart::F5);
         default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "CRUISE", dart::AR);
@@ -1101,7 +1120,7 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         s.accent = Colour(0xff4fc3ff);
         return s;
     }
-    case M_CH: return donor(S_PP);
+    case M_CH: { const int c = (int)proc.value(CH_SRC); return donor(c == 2 ? S_P6 : c == 3 ? S_F5 : S_PP); }
     case M_DL: return donor(S_AR);
     case M_SX: {
         auto s = donor(S_SOL);
@@ -1687,14 +1706,8 @@ void Fr4nkyPanel::timerCallback()
             else if (auto *r = dynamic_cast<Readout *>(c.get())) d = &r->def;
             if (d == nullptr)
                 continue;
-            bool vis = !isEmpty(d->mod);
-            if (d->param == F_POST)
-                vis = vis && fsrc == S_PP;
-            if (d->param == F_SPREAD)
-                vis = vis && fsrc == S_AR;
-            if (d->param == RV_ERA)
-                vis = vis && (int)proc.value(RV_SRC) == 3;
-            c->setVisible(vis);
+            juce::ignoreUnused(fsrc);
+            c->setVisible(!isEmpty(d->mod) && donorHas(proc, *d));
             c->setBounds(boundsOf(*this, *d).toNearestInt());   /* (the effects may have moved) */
             c->repaint();
         }
@@ -1728,7 +1741,7 @@ juce::String Fr4nkyPanel::valueText(int p) const
     char b[64];
     const int osrc = oscSrc((int)proc.value(OSC_SRC));
     if (p == O_WAVE_A || p == O_WAVE_B) {
-        waveText(osrc, v, b, 64);
+        waveText(osrc | (p == O_WAVE_B ? 0x100 : 0), v, b, 64);
         return b;
     }
     if (p == O_CHAR) {
@@ -2198,7 +2211,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     g.setColour(st.legend);
     for (int i = 0; i < NCTRL; i++) {
         const auto &d = CTRL[i];
-        if (d.mod != m)
+        if (d.mod != m || !donorHas(proc, d))
             continue;
         auto lb = labelOf(*this, d);
         if (lb.isEmpty() || d.kind == CK_READ)
