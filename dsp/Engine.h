@@ -65,6 +65,9 @@ private:
         float vel = 0.0f, p = 60.0f, t = 60.0f, det = 0.0f, pan = 0.0f, ug = 1.0f;
         tg::Osc oa, ob, sub, ss[6];
         float pha = 0.0f, phb = 0.0f, phs[6] = {};
+        float yr[7] = {}, yrHx = 0.0f, yrHy = 0.0f, yrT[3] = {}, yrN = 0.0f, yrN2 = 0.0f, yrNs[2] = {}, yrFl = 0.0f;   /* (YR-1998's oscillators) */
+        float yrFb[4096] = {};                           /* (its FEEDBACK oscillator's line) */
+        int yrFw = 0;
         float fe = 0.0f, ae = 0.0f;
         int fst = 0, ast = 0;
         float s[8] = {}, ty[4] = {}, ffb = 0.0f;

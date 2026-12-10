@@ -826,7 +826,7 @@ public:
         if (def.param == O_CHAR)
             charText(src, pn.proc.value(O_CHAR), b, 64);
         else
-            waveText(src, pn.proc.value(def.param), b, 64);
+            waveText(src | (def.param == O_WAVE_B ? 0x100 : 0), pn.proc.value(def.param), b, 64);
         return b;
     }
     void paint(Graphics &g) override
@@ -1102,6 +1102,7 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         case S_K37: return mk(steelT, steelB, legend, 0xffffb54a, glass, rvart::BLACK, 1, "KONSEQUENT 73", dart::K37);
         case S_DU: return mk(steelT, steelB, legend, 0xff5fffe6, glass, rvart::BLACK, 1, "DURST", dart::DU);
         case S_SC: return mk(steelT, steelB, legend, 0xff59a8ff, glass, rvart::BLACK, 1, "SCH1T", dart::SC);
+        case S_YR: return mk(steelT, steelB, legend, 0xffff3b30, glass, rvart::BLACK, 1, "YR-1998", dart::SC);
         case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A", dart::SOL);
         case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE", dart::F5);
         default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "CRUISE", dart::AR);
@@ -1740,7 +1741,7 @@ juce::String Fr4nkyPanel::valueText(int p) const
     char b[64];
     const int osrc = oscSrc((int)proc.value(OSC_SRC));
     if (p == O_WAVE_A || p == O_WAVE_B) {
-        waveText(osrc, v, b, 64);
+        waveText(osrc | (p == O_WAVE_B ? 0x100 : 0), v, b, 64);
         return b;
     }
     if (p == O_CHAR) {

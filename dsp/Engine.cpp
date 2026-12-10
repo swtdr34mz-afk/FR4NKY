@@ -70,6 +70,34 @@ namespace fk
 {
 using tg::clampf;
 using tg::fexp2;
+
+/* YR-1998's oscillators (its OSC 1 and OSC 2, after the JP-8000's): the super saw's seven saws, their offsets and its
+ * detune and mix curves as measured on the hardware, the high-pass at the played pitch that keeps it clean */
+static const float YR_OFF[7] = {-0.11002313f, -0.06288439f, -0.01952356f, 0.0f, 0.01991221f, 0.06216538f, 0.10745242f};
+static float yrDetune(float x)
+{
+    return ((((((((((10028.7312891634f * x - 50818.8652045924f) * x + 111363.4808729368f) * x - 138150.6761080548f) * x
+             + 106649.6679158292f) * x - 53046.9642751875f) * x + 17019.9518580080f) * x - 3425.0836591318f) * x
+             + 404.2703938388f) * x - 24.1878824391f) * x + 0.6717417634f) * x + 0.0030115596f;
+}
+static inline float yrBlep(float t, float dt)
+{
+    if (t < dt) { const float x = t / dt; return x + x - x * x - 1.0f; }
+    if (t > 1.0f - dt) { const float x = (t - 1.0f) / dt; return x * x + x + x + 1.0f; }
+    return 0.0f;
+}
+static inline float yrSaw(float t, float dt) { return 2.0f * t - 1.0f - yrBlep(t, dt); }
+static inline float yrSquare(float t, float dt, float pw)
+{
+    float y = t < pw ? 1.0f : -1.0f;
+    y += yrBlep(t, dt);
+    float t2 = t - pw;
+    if (t2 < 0.0f)
+        t2 += 1.0f;
+    return y - yrBlep(t2, dt);
+}
+static inline float yrTri(float t) { return 4.0f * std::fabs(t - 0.5f) - 1.0f; }
+static inline float yrWrap(float t) { return t - std::floor(t); }
 using tg::flushDn;
 using tg::maxf;
 using tg::minf;
@@ -982,6 +1010,76 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
                 }
             }
             break;
+        case S_YR: {                                 /* YR-1998's OSC 1 */
+            const int w = stepOf(wA, 7);
+            const float c1 = clampf(chr + waveModA, 0.0f, 1.0f);
+            if (w == 0) {                            /* SUPER SAW: seven saws, the JP's curves, fat and glued */
+                const float ssd = yrDetune(c1), c2 = 0.82f;
+                const float sc = -0.55366f * c2 + 0.99785f, ss = -0.73764f * c2 * c2 + 1.2841f * c2 + 0.044372f;
+                float acc = 0.0f;
+                for (int j = 0; j < 7; j++) {
+                    const float inc = minf(incA * (1.0f + YR_OFF[j] * ssd), 0.45f);
+                    acc += yrSaw(v.yr[j], inc + 1e-6f) * (j == 3 ? sc : ss);
+                    v.yr[j] += inc;
+                    if (v.yr[j] >= 1.0f) {
+                        v.yr[j] -= 1.0f;
+                        if (j == 3) {
+                            wr = 1;
+                            wd = minf(v.yr[3] / incA, 0.999f);
+                        }
+                    }
+                }
+                const float hpA = 1.0f / (1.0f + TWO_PI * incA);   /* (the high-pass at the played pitch: no mud from the beating) */
+                const float y = hpA * (v.yrHy + acc - v.yrHx);
+                v.yrHx = acc;
+                v.yrHy = y;
+                a = softT(y * 0.62f) * 0.95f;        /* (a hair of the JP's output stage: the saws glued together) */
+            } else {
+                float ph = v.pha + incA;
+                if (ph >= 1.0f) {
+                    ph -= 1.0f;
+                    wr = 1;
+                    wd = minf(ph / incA, 0.999f);
+                }
+                v.pha = ph;
+                switch (w) {
+                case 1: {                            /* TRI MOD: three triangles drifting round each other */
+                    const float tmS = c1 * c1 * 0.035f, pm = 0.15f * std::sin(TWO_PI * ph * 2.0f);
+                    a = (yrTri(yrWrap(v.yrT[0] + pm)) + yrTri(yrWrap(v.yrT[1] - pm)) + yrTri(yrWrap(v.yrT[2] + pm * 0.5f))) * -0.42f;
+                    v.yrT[0] = yrWrap(v.yrT[0] + incA);
+                    v.yrT[1] = yrWrap(v.yrT[1] + incA * (1.0f + tmS));
+                    v.yrT[2] = yrWrap(v.yrT[2] + incA * (1.0f - tmS));
+                    break;
+                }
+                case 2: {                            /* NOISE: coloured by DETUNE */
+                    const float nc = 0.02f + 0.98f * c1 * c1;
+                    v.yrN += nc * (tg::rndF(v.seed) - v.yrN);
+                    a = v.yrN * (1.0f + 2.0f * (1.0f - nc)) * 0.7f;
+                    break;
+                }
+                case 3: {                            /* FEEDBACK: a saw fed back through a line a period long */
+                    const float sw = yrSaw(ph, incA + 1e-6f);
+                    const float len = clampf(1.25f / incA, 2.0f, 4094.0f);
+                    float rp = (float)v.yrFw - len;
+                    while (rp < 0.0f)
+                        rp += 4096.0f;
+                    const int i0 = (int)rp;
+                    const float fr = rp - (float)i0;
+                    const float d = v.yrFb[i0] + (v.yrFb[(i0 + 1) & 4095] - v.yrFb[i0]) * fr;
+                    v.yrFl += 0.45f * (d - v.yrFl);
+                    const float y = sw + c1 * 0.97f * std::tanh(v.yrFl * 1.4f);
+                    v.yrFb[v.yrFw] = y;
+                    v.yrFw = (v.yrFw + 1) & 4095;
+                    a = y * 0.5f;
+                    break;
+                }
+                case 4: a = yrSquare(ph, incA + 1e-6f, clampf(0.5f - 0.45f * c1, 0.05f, 0.5f)); break;
+                case 5: a = yrSaw(ph, incA + 1e-6f); break;
+                default: a = yrTri(ph); break;
+                }
+            }
+            break;
+        }
         case S_SOL:
         case S_PP:
         case S_DU: {
@@ -1026,6 +1124,22 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
                 b = std::sin(TWO_PI * v.ob.ph);
             } else
                 b = v.ob.tick(tab, wbB, incB, rs, w2, d2);
+            break;
+        }
+        case S_YR: {                                 /* YR-1998's OSC 2 */
+            float ph = rs >= 0.0f ? incB * rs : v.phb + incB;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            v.phb = ph;
+            switch (stepOf(wB, 4)) {
+            case 0: b = yrSquare(ph, incB + 1e-6f, 0.5f); break;
+            case 1: b = yrSaw(ph, incB + 1e-6f); break;
+            case 2: b = yrTri(ph); break;
+            default:
+                v.yrN2 += 0.5f * (tg::rndF(v.seed) - v.yrN2);
+                b = v.yrN2 * 1.4f;
+                break;
+            }
             break;
         }
         default: {

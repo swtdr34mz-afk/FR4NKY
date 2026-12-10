@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- New OSCILLATORS donor YR-1998 in SCH1T's place: its seven OSC 1 waves with the real super saw (seven saws, the JP's detune and mix curves, glued), TRI MOD, NOISE, FEEDBACK; OSC 2's square, saw, triangle, noise
 - New: DRONE has a low-pass CUTOFF made for drones (24 dB, a soft edge, a slow glide)
 - New: RETRIG switches for LFO 1 and LFO 2: the LFO starts over with each key
 - New: the CHORUS slot takes PROBLEM 6's chorus (wide, crossed bucket brigades) or F1VE's

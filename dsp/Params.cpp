@@ -12,10 +12,10 @@ namespace fk
 namespace
 {
 const char *const SRC_NAMES[NSRC] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T",
-                                     "SOLARIUM-23A", "F1VE", "ARIA"};
-const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL};
+                                     "SOLARIUM-23A", "F1VE", "ARIA", "YR-1998"};
+const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_YR, S_SOL};   /* (YR-1998's oscillators in SCH1T's place) */
 const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR};   /* (SCH1T's filter taken out)*/
-const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T", "SOLARIUM-23A"};
+const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "YR-1998", "SOLARIUM-23A"};
 const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "ARIA"};
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
@@ -252,6 +252,7 @@ const char *charLabel(int src)
     case S_K37: return "MIX DRIVE";
     case S_SOL: return "PULSE W";
     case S_DU: return "GROUP";
+    case S_YR: return "DETUNE";
     default: return "VARIATION";
     }
 }
@@ -262,6 +263,8 @@ static int stepOf(float v, int n)
 }
 void waveText(int src, float v, char *out, int len)
 {
+    const bool oscB = (src & 0x100) != 0;   /* (src | 0x100: OSC B's) */
+    src &= 0xff;
     switch (src) {
     case S_P6:
     case S_K37: {
@@ -277,6 +280,12 @@ void waveText(int src, float v, char *out, int len)
         break;
     }
     case S_SC: std::snprintf(out, (size_t)len, "%s", SC_WAVES[stepOf(v, 6)]); break;
+    case S_YR: {      /* YR-1998: OSC 1's seven, OSC 2's four */
+        static const char *const A[] = {"SUPER SAW", "TRI MOD", "NOISE", "FEEDBACK", "SQUARE", "SAW", "TRI"};
+        static const char *const B[] = {"SQUARE", "SAW", "TRI", "NOISE"};
+        std::snprintf(out, (size_t)len, "%s", oscB ? B[stepOf(v, 4)] : A[stepOf(v, 7)]);
+        break;
+    }
     default: std::snprintf(out, (size_t)len, "%d %%", (int)std::lround(v * 100.0f)); break;
     }
 }

@@ -177,6 +177,17 @@ int main()
         e.setParam(k, preset(1).v[k]);
     for (int src : {DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC})
         e.setParam(src, 1);
+    /* YR-1998's oscillators: each of OSC 1's seven and OSC 2's four, a chord, finite and sounding */
+    for (int w = 0; w < 7; w++) {
+        for (int k = 0; k < NP; k++)
+            e.setParam(k, info(k).def);
+        e.setParam(OSC_SRC, 5);
+        e.setParam(O_WAVE_A, (w + 0.5f) / 7.0f);
+        e.setParam(O_WAVE_B, ((w % 4) + 0.5f) / 4.0f);
+        e.setParam(O_CHAR, 0.7f);
+        std::snprintf(name, sizeof name, "YR-1998 osc 1 wave %d, osc 2 wave %d", w, w % 4);
+        check(name, play(e, 48000.0, 256, 3, 6));
+    }
     e.setParam(FX_ORDER, 517);
     check("effects reordered, all on", play(e, 48000.0, 512, 3, 10));
     e.setParam(FX_ORDER, 0);
