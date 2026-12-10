@@ -12,6 +12,8 @@ ARIA diffusion delay, TIMEZONE, SOLARIUM-23A effector, HEXENKESSEL master (comp 
 
 **Donor look (10.12.2026, evening):** every part shows its donor's real knobs (33-frame strips rendered from the donor plugin, `res/art/<ID>_k0..2.jpg`, `<ID>_big.jpg`) and its panel finish (`<ID>_surf.jpg`), worn by the lab (`grime.png`: dirt at the edges, scratches, rust); the lab's own parts (ENV, LFO, GLOBAL, header) use `LAB_surf.jpg` with PROBLEM 6 knobs. Code: `src/ui/DonorArt.*`; how the art was made and how to redo it: `tools/donor-art/README.md`. Waiting for feedback on the look; then `beta` back on PR #1.
 
+**Stage 2 (10.12.2026, evening, on beta-1):** DRONE part (dsp/Stage2.*: whole donor engines vendored in dsp/dro, dsp/sol (now SOLARIUM's full dsp), dsp/fikh; params DR_*), TOUCH PLATES (SOLARIUM VCO A/B, MIDI ch 2, params PL_*), FX_ORDER (arrows under each effect, a permutation index). Open: the user's cable/lab photos for more Frankenstein details; SOLARIUM drone PITCH moves the classic drones' TUNE (chaos voices stay); drums (DRUMFRUIT, HEXENKESSEL) still to come.
+
 **Next (stage 2):** drone segments (SOLARIUM-23A, FIKH-ST) + SOLARIUM touch plates; drums (DRUMFRUIT, HEXENKESSEL) as
 their own sound source on MIDI notes; the winner of the Discord poll as a new donor; then ?-menu with tooltips, manual,
 Mac installer check, homepage card, release. Later: Arcade extras (lightning lever, breeding, monster portrait), nerd
