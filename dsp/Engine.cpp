@@ -278,6 +278,7 @@ void Engine::prepare(double sampleRate, int maxBlock)
     chorus->prepare(sr);
     hall->prepare(sr);
     hqHall.prepare(sr);
+    analog.prepare(sr);
     lofi->prepare(sr);
     chorusF5->prepare(sr);
     chP6.l.assign(8192, 0.0f);
@@ -467,6 +468,7 @@ void Engine::panic()
         chorus->clear();
         hall->clear();
         hqHall.clear();
+        analog.clear();
         lofi->clear();
         chorusF5->clear();
         chP6.clear();
@@ -802,8 +804,10 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         v.drift += (v.driftT - v.drift) * 0.004f;
     }
     float slop = vint * 0.12f + (osrc == S_P6 ? P[O_CHAR] * 0.35f : 0.0f) + (osrc == S_SOL ? 0.03f : 0.0f);
-    float base = v.p + 12.0f * P[O_OCT] + bendS * P[G_BEND] + v.det + slop * (v.vr[0] + v.drift);
-    float baseB = base + P[O_TUNE_B] + P[O_FINE_B] * 0.01f + slop * (v.vr[1] - v.drift);
+    /* VCM: this voice's card (its oscillators a few cents off, filter brighter or darker, envelopes, level) */
+    const swtd_vcm_card_t &card = vcm[(v.slot < 0 ? 0 : v.slot) % MAXV];
+    float base = v.p + 12.0f * P[O_OCT] + bendS * P[G_BEND] + v.det + slop * (v.vr[0] + v.drift) + card.cents * 0.01f;
+    float baseB = base + P[O_TUNE_B] + P[O_FINE_B] * 0.01f + slop * (v.vr[1] - v.drift) - card.cents * 0.004f;
     float lfoSemi = 12.0f * (P[L_PITCH] * P[L_PITCH] + 0.06f * mwS);
     /* PROBLEM 6: poly mod, pan spread */
     const bool p6On = P[PM_SRC] >= 0.5f;
@@ -831,14 +835,14 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
     const int l2shape = (int)P[L2_SHAPE];
     /* the filter's base (octaves above 20 Hz), its envelope's depth */
     float velF = 1.0f - P[F_VEL] + P[F_VEL] * v.vel;
-    float cutBase = P[F_CUT] * 10.0f + P[F_KEY] * (v.p - 60.0f) / 12.0f + ccCut + 0.3f * vint * v.vr[3];
+    float cutBase = P[F_CUT] * 10.0f + P[F_KEY] * (v.p - 60.0f) / 12.0f + ccCut + 0.3f * vint * v.vr[3] + card.cutoff;
     float envAmt = P[F_ENV] * 8.0f * velF;
-    float resBase = P[F_RES];
+    float resBase = clampf(P[F_RES] + card.reso, 0.0f, 1.0f);
     float lfoF = P[L_FILT] * P[L_FILT] * 5.0f, lfoW = P[L_WAVE] * 0.5f;
     float ampVel = 1.0f - P[A_VEL] + P[A_VEL] * v.vel;
-    float gain = VOICE_GAIN * v.ug * ampVel;
+    float gain = VOICE_GAIN * v.ug * ampVel * card.level;
     /* the envelopes' rates */
-    float tsc = 1.0f + 0.25f * vint * v.vr[2];
+    float tsc = (1.0f + 0.25f * vint * v.vr[2]) * card.env;
     float fA = coef(ktime(P[FE_A]) * tsc * 0.6f, sr), fD = coef(ktime(P[FE_D]) * tsc * 0.35f, sr),
           fR = coef(ktime(P[FE_R]) * tsc * 0.35f, sr);
     float aA = coef(ktime(P[AE_A]) * tsc * 0.6f, sr), aD = coef(ktime(P[AE_D]) * tsc * 0.35f, sr),
@@ -1431,6 +1435,13 @@ void Engine::render(float *L, float *R, int n)
 {
     std::fill(L, L + n, 0.0f);
     std::fill(R, R + n, 0.0f);
+    {                                                /* VCM: the voice cards, always a little, more with VINTAGE */
+        const float a = 0.35f + 0.65f * P[G_VINTAGE];
+        if (std::fabs(a - vcmAmt) > 1e-4f) {
+            vcmAmt = a;
+            swtd_vcm_make(vcm, MAXV, 1, swtd_vcm_seed("fr4nky"), a);
+        }
+    }
     const int nv = P[G_VOICES] >= 0.5f ? 16 : 8;
     for (int i = nv; i < MAXV; i++)                  /* (fewer voices: the others let go) */
         if (V[i].on && V[i].gate) {
@@ -1478,6 +1489,7 @@ void Engine::render(float *L, float *R, int n)
     stage2.update(P);
     stage2.render(L, R, n);
     fxRender(L, R, n);
+    analog.process(L, R, n);                         /* (the lab's output stage: EQ, exciter, the console) */
     for (int s = 0; s < n; s++) {                    /* (a soft ceiling: nothing past 0 dBFS by much) */
         L[s] = 1.05f * softT(L[s] * (1.0f / 1.05f));
         R[s] = 1.05f * softT(R[s] * (1.0f / 1.05f));

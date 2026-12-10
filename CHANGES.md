@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- New: VCM - every voice has its own small, fixed character (a few cents, its filter a little brighter or darker, its envelopes, its level), always a little, more with VINTAGE
+- New: an analogue output stage at the end of the chain, always on: weight in the lows, presence, air, an exciter for the top's overtones and a console's gentle warmth
+- Six presets taken out
+- The kV meter is wrecked: shattered glass, the needle snapped off, its lamp only flickering now and then
 - New OSCILLATORS donor YR-1998 in SCH1T's place: its seven OSC 1 waves with the real super saw (seven saws, the JP's detune and mix curves, glued), TRI MOD, NOISE, FEEDBACK; OSC 2's square, saw, triangle, noise
 - New: DRONE has a low-pass CUTOFF made for drones (24 dB, a soft edge, a slow glide)
 - New: RETRIG switches for LFO 1 and LFO 2: the LFO starts over with each key

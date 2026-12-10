@@ -20,6 +20,8 @@
  * filters ported line by line into Engine.cpp). All calls from the audio thread. */
 #pragma once
 #include "HqHall.h"
+#include "AnalogOut.h"
+#include "swtd_vcm.h"
 #include "Params.h"
 #include "tg/Dsp.h"
 #include "hy/Dsp.h"
@@ -107,6 +109,9 @@ private:
     int lastNote = -1;
     std::unique_ptr<pk::Fx> chorus, hall;
     HqHall hqHall;                               /* (PIPAPO's hall, made anew) */
+    AnalogOut analog;                            /* (the output stage) */
+    swtd_vcm_card_t vcm[MAXV] = {};
+    float vcmAmt = -1.0f;
     std::unique_ptr<f5::Effect> lofi, chorusF5;
     /* PROBLEM 6's chorus (its FX A): two bucket brigades swept by one triangle a quarter apart, their highs dulled,
      * crossed into the other side */
