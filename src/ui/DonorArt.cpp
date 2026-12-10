@@ -200,7 +200,7 @@ juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h, int donor, f
     return out;
 }
 
-bool ownColour(int id) { return id == SOL || id == DRO; }
+bool ownColour(int id) { return id >= 0 && id < NART && id != LAB && id != PCB; }
 
 juce::Colour skinMean(int idx)
 {
