@@ -34,3 +34,10 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Neu: DRONE CUTOFF, LFO-RETRIG, CHORUS-Slot mit PROBLEM 6 / F1VE, PIPAPO HALL neu (dsp/HqHall.h), LO-FI als Bandmaschine (dsp/f5/Fx.h lofi), YR-1998-Oszillatoren statt SCH1T (Engine.cpp case S_YR), SCH1T-Filter raus, CRUISE mit Moog-Knöpfen.
 - Offen: YR-1998 hat noch SCH1T-Optik als Platzhalter (eigene Panel-Art/Knöpfe aus dem YR-Repo greifen); PIPAPO-Chorus ohne Stereo; VU-Meter im Header; Bride Choir nutzte TIMEZONE CHROM (Glitches = gewollt).
 - tests: FR4NKY_PROBE="<Preset>" (+ FR4NKY_SET="i=v,...", FR4NKY_NOPLATES/ONLYPLATES) schreibt /tmp/probe.raw (Stereo, interleaved).
+
+## Stand 11.12.2026 nachts (PR #2, beta-1, 5ca608e)
+- Neu seit oben: Layouts von Hand (FILTER/CHORUS/PLATE/REVERB/LO-FI über geoOf), zerstörtes VU-Meter (Gauge in PluginEditor.cpp), 6 Presets gelöscht (10 übrig), VCM (dsp/swtd_vcm.h) + Analog-Ausgang mit EQ/Exciter (dsp/AnalogOut.h), Loot-System (src/Loot.h, Preise in PluginProcessor.cpp, Speicher userAppData/FR4NKY/lab.xml).
+- Loot-Stufen: 3 Teile → DROHNE, 2 Presets → K37-Filter, 5 Presets → YR-1998, 5 min am Patch → TIMEZONE, 10 min → FIKH-ST.
+- Beta-Post (Homepage beta.yml) zuletzt bei 05ae837; neue Stände brauchen einen grünen Lauf mit Mac (workflow_dispatch) – Mac/Linux nur auf Ansage starten.
+- Offen: YR-1998-Optik, PIPAPO-Chorus-Stereo, evtl. weitere Loot-Preise (SOLARIUM, P6/F1VE-Chorus, Skin).
+- Nächster Schritt: Tom testet den Windows-Build von 5ca608e; danach hold vom PR #2 nehmen, wenn er „raus“ sagt.
