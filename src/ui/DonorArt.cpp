@@ -60,8 +60,9 @@ struct Store {
         int nk = 0;
         juce::Colour mean{0xff2a2c2f};
     } art[NART];
-    juce::Image grime;
-    bool grimeLoaded = false;
+    juce::Image grime, skins[18];
+    juce::Colour skinMeans[18];
+    bool grimeLoaded = false, skinLoaded[18] = {};
     std::mutex lock;
 
     Art &get(int id)
@@ -91,6 +92,29 @@ struct Store {
         }
         return a;
     }
+    const juce::Image &skin(int idx, juce::Colour &mean)
+    {
+        std::lock_guard<std::mutex> l(lock);
+        const int k = juce::jlimit(0, 17, idx + 2);
+        if (!skinLoaded[k]) {
+            skinLoaded[k] = true;
+            juce::String n = idx == -1 ? "HEADER.jpg" : idx == -2 ? "CHASSIS.jpg" : "M" + juce::String(idx) + ".jpg";
+            skins[k] = load(n).convertedToFormat(juce::Image::RGB);
+            if (skins[k].isValid()) {
+                juce::Image::BitmapData bd(skins[k], juce::Image::BitmapData::readOnly);
+                double r = 0, g = 0, b = 0;
+                int n2 = 0;
+                for (int y = 0; y < bd.height; y += 5)
+                    for (int x = 0; x < bd.width; x += 5, n2++) {
+                        auto c = bd.getPixelColour(x, y);
+                        r += c.getRed(), g += c.getGreen(), b += c.getBlue();
+                    }
+                skinMeans[k] = juce::Colour((juce::uint8)(r / n2), (juce::uint8)(g / n2), (juce::uint8)(b / n2));
+            }
+        }
+        mean = skinMeans[k];
+        return skins[k];
+    }
     const juce::Image &grimeMap()
     {
         std::lock_guard<std::mutex> l(lock);
@@ -103,6 +127,29 @@ struct Store {
 };
 
 } // namespace
+
+juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h)
+{
+    juce::SharedResourcePointer<Store> st;
+    juce::Colour mean;
+    const auto &full = st->skin(idx, mean);
+    juce::Image out(juce::Image::RGB, juce::jmax(1, w), juce::jmax(1, h), true);
+    if (!full.isValid())
+        return out;
+    auto s = src.isEmpty() ? full.getBounds().toFloat() : (src * 2.0f).getIntersection(full.getBounds().toFloat());
+    juce::Graphics g(out);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(full, 0, 0, out.getWidth(), out.getHeight(), (int)s.getX(), (int)s.getY(), (int)s.getWidth(), (int)s.getHeight());
+    return out;
+}
+
+juce::Colour skinMean(int idx)
+{
+    juce::SharedResourcePointer<Store> st;
+    juce::Colour mean;
+    st->skin(idx, mean);
+    return mean;
+}
 
 Keep::Keep() : holder(std::make_shared<juce::SharedResourcePointer<Store>>()) {}
 Keep::~Keep() = default;

@@ -793,7 +793,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleOf(int m) const
             return 0.2126f * ch(c.getFloatRed()) + 0.7152f * ch(c.getFloatGreen()) + 0.0722f * ch(c.getFloatBlue());
         };
         const Colour dark(0xff15140f), light(0xffe8e8e2);
-        const float L = lum(dart::meanColour(st.art).withMultipliedBrightness(0.85f));
+        const int si = m == M_DS ? (int)M_DL : m == M_LF ? (int)M_CH : m == M_DR ? (int)M_ENV : m;   /* (as materialOf) */
+        const float L = lum(dart::skinMean(si).withMultipliedBrightness(0.85f));
         const float cDark = (L + 0.05f) / (lum(dark) + 0.05f), cLight = (lum(light) + 0.05f) / (L + 0.05f);
         st.legend = cDark > cLight ? dark : light;
     }
@@ -1701,7 +1702,35 @@ const Image &Fr4nkyPanel::materialOf(int m, int art, float sc, float wear)
     if (materials.size() > 48)
         materials.clear();
     auto r = m >= 1000 ? moduleRect(m - 1000) : m >= 0 ? moduleRect(m) : (m == -1 ? Rectangle<float>(12, 8, (float)W - 24.0f, 68) : Rectangle<float>(0, 0, (float)W, (float)H));
-    return materials[key] = dart::material(art, r, {0, 0, (float)W, (float)H}, s, 31 + m * 7 + art * 101, wear);
+    const int pw = roundToInt(r.getWidth() * s), ph = roundToInt(r.getHeight() * s);
+    if (m == -2)                                     /* the lab's look: cut from the reference picture of the panel */
+        return materials[key] = dart::skin(-2, {}, pw, ph);
+    if (m == -1)
+        return materials[key] = dart::skin(-1, {}, roundToInt((float)W * s), roundToInt(84.0f * s));
+    {
+        /* a part: its own piece of the picture; the parts the picture shows empty borrow a neighbour's plate, an
+         * empty slot the picture's own empty ones (cables hanging out), each cut to its size */
+        int idx = m >= 1000 ? m - 1000 : m;
+        const bool empty = m >= 1000;
+        if (empty)
+            idx = r.getWidth() / r.getHeight() > 1.6f ? M_DR : (r.getWidth() < 155.0f ? M_DS : M_LF);
+        else if (idx == M_DS)
+            idx = M_DL;
+        else if (idx == M_LF)
+            idx = M_CH;
+        else if (idx == M_DR)
+            idx = M_ENV;
+        static const float RW[NMODULE][2] = {{620, 340}, {280, 340}, {680, 340}, {640, 210}, {210, 210}, {470, 210}, {250, 210}, {140, 266},
+                                             {240, 266}, {170, 266}, {260, 266}, {240, 266}, {250, 266}, {240, 266}, {600, 222}, {990, 222}};
+        const float sw = RW[idx][0], sh = RW[idx][1];
+        /* the largest piece of its aspect, from the middle (sides kept: the frame) */
+        float cw = sw, ch = sw * r.getHeight() / r.getWidth();
+        if (ch > sh)
+            ch = sh, cw = sh * r.getWidth() / r.getHeight();
+        auto src = Rectangle<float>(cw, ch).withCentre({sw * 0.5f, sh * 0.5f});
+        juce::ignoreUnused(art, wear);
+        return materials[key] = dart::skin(idx, src, pw, ph);
+    }
 }
 
 void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
@@ -1721,102 +1750,38 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         g.drawRoundedRectangle(r.translated(1.6f, 2.6f).reduced(0.4f), 6.0f, 0.6f);
     }
     if (empty) {
-        /* an empty slot: the part pulled out, what it was plugged into left behind: the rusty back plate, the
-         * mounting rails, the socket, the lab's cables hanging out of it (each slot its own tangle) */
-        Random er(m * 131 + 17);
-        g.setGradientFill(ColourGradient(Colour(0xff0b0c0d), r.getCentreX(), r.getY(), Colour(0xff020203), r.getCentreX(), r.getBottom(), false));
-        g.fillRoundedRectangle(r, 6.0f);
+        /* an empty slot: the part pulled out, the lab's cables hanging out of what it was plugged into */
         {
             Graphics::ScopedSaveState ss(g);
-            g.reduceClipRegion(r.reduced(3.0f).toNearestInt());
-            /* what is under it: the lab's old board, corroded, burnt, dusty */
+            Path clip;
+            clip.addRoundedRectangle(r, 6.0f);
+            g.reduceClipRegion(clip);
             g.setOpacity(1.0f);
             g.drawImage(materialOf(1000 + m, dart::PCB, sc, 1.2f), r, RectanglePlacement::stretchToFit);
-            g.setColour(Colours::black.withAlpha(0.12f));
-            g.fillRect(r);
-            /* the light of the lab's tubes from below, green, dim */
-            g.setGradientFill(ColourGradient(Colour(0xff6aff9a).withAlpha(0.10f + 0.06f * er.nextFloat()), r.getCentreX(), r.getBottom(),
-                                             Colours::transparentBlack, r.getCentreX(), r.getBottom() - r.getHeight() * 0.7f, false));
-            g.fillRect(r);
-            /* the mounting rails, left and right, their screw holes */
-            for (float x : {r.getX() + 4.0f, r.getRight() - 14.0f}) {
-                g.setGradientFill(ColourGradient(Colour(0xff55595e), x, 0, Colour(0xff26282b), x + 10.0f, 0, false));
-                g.fillRect(x, r.getY() + 4.0f, 10.0f, r.getHeight() - 8.0f);
-                for (float y = r.getY() + 20.0f; y < r.getBottom() - 10.0f; y += 34.0f) {
-                    g.setColour(Colours::black);
-                    g.fillEllipse(x + 2.5f, y, 5.0f, 5.0f);
-                }
-            }
-            /* the socket the part sat in: a row of brass contacts */
-            auto sock = Rectangle<float>(r.getX() + 24.0f, r.getY() + 34.0f, r.getWidth() - 48.0f, 9.0f);
-            g.setColour(Colour(0xff151515));
-            g.fillRoundedRectangle(sock.expanded(2.0f), 2.0f);
-            for (float x = sock.getX() + 3.0f; x < sock.getRight() - 3.0f; x += 5.0f) {
-                g.setColour(Colour(0xffb08a3a).withMultipliedBrightness(0.6f + 0.4f * er.nextFloat()));
-                g.fillRect(x, sock.getY() + 2.0f, 2.2f, 5.0f);
-            }
-            /* the cables: cloth-braided and rubber, lab colours, some cut, one coiled, a copper pipe */
-            static const uint32_t COL[] = {0xffd8641e, 0xffd2498a, 0xff2fa7c9, 0xffd9b22a, 0xffa82a20, 0xff3f8f3a, 0xff7a3fb0, 0xff262626};
-            const int n = 3 + er.nextInt(4);
-            for (int w = 0; w < n; w++) {
-                const float x0 = sock.getX() + 10.0f + er.nextFloat() * (sock.getWidth() - 20.0f);
-                Point<float> s0(x0, sock.getBottom());
-                Point<float> e(r.getX() + 20.0f + er.nextFloat() * (r.getWidth() - 40.0f), r.getY() + r.getHeight() * (0.45f + 0.5f * er.nextFloat()));
-                const float sw = (er.nextFloat() - 0.5f) * r.getWidth() * 0.8f;
-                Path p;
-                p.startNewSubPath(s0);
-                p.cubicTo(s0.x + sw, s0.y + r.getHeight() * (0.2f + 0.5f * er.nextFloat()), e.x - sw * 0.6f, e.y + 30.0f * er.nextFloat(), e.x, e.y);
-                const int col = er.nextInt(8);
-                const float wd = 2.4f + er.nextFloat() * 2.6f;
-                cable(g, p, Colour(COL[col]).withMultipliedBrightness(0.8f), wd, col % 3 == 0, er);
-                if (er.nextFloat() < 0.6f)
-                    frayed(g, e, e - p.getPointAlongPath(jmax(0.0f, p.getLength() - 4.0f)), wd, er);
-                else {                               /* a plug still on it */
-                    g.setColour(Colour(0xff1a1a1a));
-                    g.fillRoundedRectangle(Rectangle<float>(wd + 4.0f, 9.0f).withCentre(e.translated(0.0f, 3.0f)), 1.5f);
-                    g.setColour(Colour(0xffb8bcbf).withAlpha(0.7f));
-                    g.fillRect(Rectangle<float>(1.6f, 4.0f).withCentre(e.translated(0.0f, 9.0f)));
-                }
-            }
-            {                                        /* a coiled cable, like an old telephone's */
-                const float cx = r.getX() + r.getWidth() * (0.25f + 0.5f * er.nextFloat()), y0 = sock.getBottom() + 4.0f;
-                const float len = r.getHeight() * (0.35f + 0.25f * er.nextFloat()), rad = 4.0f + er.nextFloat() * 2.0f;
-                const Colour cc(COL[er.nextInt(8)]);
-                for (float t = 0.0f; t < len; t += 3.2f) {
-                    const float sway = std::sin(t * 0.03f) * 10.0f;
-                    auto ring = Rectangle<float>(rad * 2.0f, 3.4f).withCentre({cx + sway, y0 + t});
-                    g.setColour(Colours::black.withAlpha(0.5f));
-                    g.drawEllipse(ring.translated(0.8f, 1.4f), 2.0f);
-                    g.setColour(cc.withMultipliedBrightness(0.7f));
-                    g.drawEllipse(ring, 1.8f);
-                    g.setColour(Colours::white.withAlpha(0.18f));
-                    g.drawLine(ring.getX() + 1.0f, ring.getY() + 0.6f, ring.getCentreX(), ring.getY() + 0.3f, 0.6f);
-                }
-            }
-            if (er.nextFloat() < 0.5f) {             /* a copper pipe across the back */
-                const float y = r.getY() + r.getHeight() * (0.55f + 0.3f * er.nextFloat());
-                g.setGradientFill(ColourGradient(Colour(0xffd8935a), 0, y - 4.0f, Colour(0xff5a2e12), 0, y + 4.0f, false));
-                g.fillRect(r.getX() + 14.0f, y - 4.0f, r.getWidth() - 28.0f, 8.0f);
-                g.setColour(Colour(0xff3f7a5a).withAlpha(0.35f));   /* verdigris */
-                for (int k = 0; k < 6; k++)
-                    g.fillEllipse(r.getX() + 20.0f + er.nextFloat() * (r.getWidth() - 40.0f), y - 3.0f + er.nextFloat() * 4.0f, 4.0f, 3.0f);
-            }
         }
-        g.setColour(Colours::black);
-        g.drawRoundedRectangle(r.reduced(1.0f), 6.0f, 2.0f);
-        /* its label: an old tag wired to the rail */
-        auto tag = Rectangle<float>(150.0f, 34.0f).withCentre({r.getCentreX(), r.getBottom() - 46.0f});
-        if (tag.getWidth() > r.getWidth() - 30.0f)
-            tag = tag.withSizeKeepingCentre(r.getWidth() - 30.0f, 34.0f);
-        g.setColour(Colours::black.withAlpha(0.5f));
-        g.fillRoundedRectangle(tag.translated(1.0f, 2.0f), 2.0f);
-        g.setColour(Colour(0xffcfc6ad));
-        g.fillRoundedRectangle(tag, 2.0f);
-        g.setColour(Colour(0xff2a241a));
-        g.setFont(rvui::font(Face::title, 13.0f));
-        g.drawFittedText("EMPTY SLOT", tag.withHeight(18.0f).translated(0, 2.0f).toNearestInt(), Justification::centred, 1, 0.8f);
-        g.setFont(rvui::font(Face::label, 10.5f));
-        g.drawFittedText("click the plate to fit a part", tag.withTrimmedTop(17.0f).toNearestInt(), Justification::centred, 1, 0.8f);
+        /* its label: an old paper tag */
+        {
+            auto tag = Rectangle<float>(128.0f, 32.0f).withCentre({r.getCentreX(), r.getBottom() - 56.0f});
+            if (tag.getWidth() > r.getWidth() - 26.0f)
+                tag = tag.withSizeKeepingCentre(r.getWidth() - 26.0f, 32.0f);
+            g.setColour(Colours::black.withAlpha(0.6f));
+            g.fillRect(tag.translated(1.0f, 2.0f));
+            g.setGradientFill(ColourGradient(Colour(0xffc9bf9f), tag.getX(), tag.getY(), Colour(0xffa39878), tag.getRight(), tag.getBottom(), false));
+            g.fillRect(tag);
+            Random tr(m * 53 + 9);                    /* stains, the paper's dirt */
+            for (int k = 0; k < 14; k++) {
+                g.setColour(Colour(0xff3a2e1c).withAlpha(0.05f + tr.nextFloat() * 0.12f));
+                const float d = 2.0f + tr.nextFloat() * 9.0f;
+                g.fillEllipse(tag.getX() + tr.nextFloat() * tag.getWidth() - d * 0.5f, tag.getY() + tr.nextFloat() * tag.getHeight() - d * 0.5f, d, d * 0.7f);
+            }
+            g.setColour(Colour(0xff2a241a).withAlpha(0.8f));
+            g.drawRect(tag.reduced(2.0f), 1.0f);
+            g.setColour(Colour(0xff1e1a12));
+            g.setFont(rvui::font(Face::title, 14.0f));
+            g.drawFittedText("EMPTY SLOT", tag.withHeight(18.0f).translated(0, 2.0f).toNearestInt(), Justification::centred, 1, 0.8f);
+            g.setFont(rvui::font(Face::label, 10.0f));
+            g.drawFittedText("click the plate to fit a part", tag.withTrimmedTop(16.0f).reduced(4.0f, 0).toNearestInt(), Justification::centred, 1, 0.8f);
+        }
     } else {
         /* its material: the donor panel's own surface, lit by the lab's lamp, its years at the edges */
         Graphics::ScopedSaveState ss(g);
@@ -1825,20 +1790,6 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         g.reduceClipRegion(clip);
         g.setOpacity(1.0f);                          /* (an image takes the last colour's alpha: the plate is solid) */
         g.drawImage(materialOf(m, st.art, sc), r, RectanglePlacement::stretchToFit);
-        /* the top's bevel, the bottom's shade */
-        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), 0, r.getY(), Colours::transparentWhite, 0, r.getY() + 14.0f, false));
-        g.fillRect(r.withHeight(14.0f));
-        g.setGradientFill(ColourGradient(Colours::transparentBlack, 0, r.getBottom() - 18.0f, Colours::black.withAlpha(0.22f), 0, r.getBottom(), false));
-        g.fillRect(r.withTop(r.getBottom() - 18.0f));
-    }
-    g.setColour(Colours::black.withAlpha(0.7f));
-    g.drawRoundedRectangle(r.reduced(0.5f), 6.0f, 1.2f);
-    if (!empty) {                                    /* the plate's pressed lip: lit above, shaded below */
-        auto lip = r.reduced(3.5f);
-        g.setColour(Colours::black.withAlpha(0.45f));
-        g.drawRoundedRectangle(lip.translated(0.8f, 0.9f), 4.5f, 1.1f);
-        g.setColour(Colours::white.withAlpha(0.09f));
-        g.drawRoundedRectangle(lip, 4.5f, 0.9f);
     }
     /* its title (the zoom's click) */
     const float left = 12.0f;
@@ -1847,8 +1798,6 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         g.setColour(st.legend);
         g.setFont(rvui::font(Face::title, 17.0f));
         g.drawText(moduleTitle(m), title, Justification::centredLeft);
-        g.setColour(st.legend.withAlpha(0.35f));
-        g.drawHorizontalLine((int)(r.getY() + 36.0f), r.getX() + left, r.getRight() - 12.0f);
     }
     szoom::record(r, title);
     /* its donor's name plate: engraved steel, the part's origin */
@@ -1870,11 +1819,6 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
     }
     if (empty)
         return;
-    /* its screws */
-    for (auto c : {Point<float>(r.getX() + 8.0f, r.getY() + 8.0f), Point<float>(r.getRight() - 8.0f, r.getBottom() - 8.0f),
-                   Point<float>(r.getX() + 8.0f, r.getBottom() - 8.0f)})
-        if (!(st.material == 3 && c.x < r.getX() + 20.0f))
-            rvui::drawScrew(g, c, 4.2f);
     /* its legends: under each control, the group names */
     g.setColour(st.legend);
     for (int i = 0; i < NCTRL; i++) {
@@ -1928,82 +1872,8 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
     g.setOpacity(1.0f);
     bgScale = sc;
     g.drawImage(materialOf(-2, dart::PCB, sc, 1.2f), face, RectanglePlacement::stretchToFit);
-    g.setColour(Colours::black.withAlpha(0.45f));
-    g.fillRect(face);
-    /* the header: one steel plate over the whole width, the name stamped big and polished, the presets in the
-     * middle, a cooling grille at the right */
-    {
-        auto hp = Rectangle<float>(12, 8, (float)W - 24.0f, 68);
-        g.setColour(Colours::black.withAlpha(0.55f));
-        g.fillRoundedRectangle(hp.translated(1.5f, 3.0f), 6.0f);
-        {
-            Graphics::ScopedSaveState ss(g);
-            Path clip;
-            clip.addRoundedRectangle(hp, 6.0f);
-            g.reduceClipRegion(clip);
-            g.setOpacity(1.0f);
-            g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), hp, RectanglePlacement::stretchToFit);
-        }
-        g.setColour(Colours::white.withAlpha(0.08f));
-        g.drawHorizontalLine((int)hp.getY() + 1, hp.getX() + 6.0f, hp.getRight() - 6.0f);
-        g.setColour(Colours::black.withAlpha(0.7f));
-        g.drawRoundedRectangle(hp.reduced(0.5f), 6.0f, 1.2f);
-        for (auto c : {Point<float>(600.0f, hp.getY() + 10.0f), Point<float>(600.0f, hp.getBottom() - 10.0f)})
-            rvui::drawScrew(g, c, 4.0f);
-        neckBolt(g, {32.0f, hp.getCentreY()}, 13.0f);         /* the creature's neck bolts */
-        neckBolt(g, {(float)W - 32.0f, hp.getCentreY()}, 13.0f);
-        /* the name: big letters, polished steel, a dark edge and their shadow on the plate */
-        {
-            GlyphArrangement ga;
-            ga.addLineOfText(rvui::font(Face::logo, 58.0f), "FR4NKY", 60.0f, 63.0f);
-            Path name;
-            ga.createPath(name);
-            g.setColour(Colours::black.withAlpha(0.6f));
-            g.fillPath(name, AffineTransform::translation(1.5f, 2.5f));
-            auto nb = name.getBounds();
-            ColourGradient steel(Colour(0xffe9ebec), 0, nb.getY(), Colour(0xff7d8287), 0, nb.getBottom(), false);
-            steel.addColour(0.45, Colour(0xffc3c7ca));
-            steel.addColour(0.55, Colour(0xff8f9499));
-            g.setGradientFill(steel);
-            g.fillPath(name);
-            g.setColour(Colours::black.withAlpha(0.55f));
-            g.strokePath(name, PathStrokeType(1.0f));
-            g.setColour(Colours::white.withAlpha(0.35f));
-            g.strokePath(name, PathStrokeType(0.5f), AffineTransform::translation(-0.4f, -0.6f));
-        }
-        g.setFont(rvui::font(Face::label, 14.0f));
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.85f));
-        g.drawText("THE MONSTER SYNTH LAB", Rectangle<float>(330, 26, 240, 18), Justification::centredLeft);
-        g.setFont(rvui::font(Face::label, 11.0f));
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
-        g.drawText("BUILT FROM SWTDR34MZ PARTS", Rectangle<float>(330, 45, 240, 16), Justification::centredLeft);
-        /* a bolt of lightning, polished like the name */
-        Path bolt;
-        float bx = 565.0f, by = 20.0f;
-        bolt.startNewSubPath(bx + 14, by);
-        bolt.lineTo(bx, by + 25);
-        bolt.lineTo(bx + 10, by + 25);
-        bolt.lineTo(bx + 4, by + 46);
-        bolt.lineTo(bx + 23, by + 17);
-        bolt.lineTo(bx + 13, by + 17);
-        bolt.lineTo(bx + 20, by);
-        bolt.closeSubPath();
-        g.setColour(Colours::black.withAlpha(0.6f));
-        g.fillPath(bolt, AffineTransform::translation(1.2f, 2.0f));
-        g.setGradientFill(ColourGradient(Colour(0xffe9ebec), bx, by, Colour(0xff7d8287), bx, by + 46.0f, false));
-        g.fillPath(bolt);
-        /* the grille: slanted slots punched through the plate, the dark behind them */
-        for (int i = 0; i < 17; i++) {
-            float x = 1290.0f + (float)i * 18.0f;
-            Path slot;
-            slot.startNewSubPath(x + 14.0f, 22.0f);
-            slot.lineTo(x, 62.0f);
-            g.setColour(Colours::white.withAlpha(0.10f));
-            g.strokePath(slot, PathStrokeType(8.0f, PathStrokeType::curved, PathStrokeType::rounded), AffineTransform::translation(0.6f, 1.0f));
-            g.setColour(Colour(0xff050506));
-            g.strokePath(slot, PathStrokeType(7.0f, PathStrokeType::curved, PathStrokeType::rounded));
-        }
-    }
+    /* the header: the picture's own (name, presets' bezel, the meter, the grille) */
+    g.drawImage(materialOf(-1, dart::LAB, sc, 1.1f), Rectangle<float>(0, 0, (float)W, 84.0f), RectanglePlacement::stretchToFit);
     /* the voices' lamps beside the presets, the header's right: the lab's own small print */
     g.setFont(rvui::font(Face::label, 11.0f));
     g.setColour(Colour(0xffd9dccb).withAlpha(0.55f));
@@ -2017,54 +1887,34 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
         if (!st.glow)
             continue;
         const auto r = moduleRect(m).toNearestInt();
-        DropShadow(st.accent.withAlpha(0.55f), 22, {}).drawForRectangle(g, r);
-        DropShadow(st.accent.withAlpha(0.75f), 7, {}).drawForRectangle(g, r);
+        DropShadow(st.accent.withAlpha(0.35f), 9, {}).drawForRectangle(g, r);
     }
     /* the parts */
     for (int m = 0; m < NMODULE; m++)
         drawModule(g, m, sc);
-    /* the sutures between them */
-    int seed = 5;
-    auto seamV = [&](int a, int b) {
-        auto ra = moduleRect(a), rb = moduleRect(b);
-        float x = (ra.getRight() + rb.getX()) * 0.5f, y0 = jmax(ra.getY(), rb.getY()) + 14.0f, y1 = jmin(ra.getBottom(), rb.getBottom()) - 14.0f;
-        stitches(g, {x, y0}, {x, y1}, seed++);
-    };
-    seamV(M_OSC, M_PM);
-    seamV(M_PM, M_FLT);
-    seamV(M_ENV, M_LFO);
-    seamV(M_LFO, M_MOD);
-    seamV(M_MOD, M_GLB);
+    /* the sutures between them: the picture's own; between the effects (their order can change) each seam is one of
+     * the picture's effect seams, cut from it and set where the gap is now */
     {
+        static const float GAP[NFXORDER] = {165.0f, 415.0f, 595.0f, 865.0f, 1115.0f, 1375.0f};
         int ord[NFXORDER];                           /* (the effects in their order, MASTER after them) */
         fxOrder((int)proc.value(FX_ORDER), ord);
-        for (int k = 0; k < NFXORDER; k++)
-            seamV(M_DS + ord[k], k + 1 < NFXORDER ? M_DS + ord[k + 1] : M_MS);
+        const auto &ch = materialOf(-2, dart::PCB, sc, 1.2f);
+        const float k2 = (float)ch.getWidth() / (float)W;
+        for (int k = 0; k < NFXORDER; k++) {
+            auto ra = moduleRect(M_DS + ord[k]), rb = moduleRect(k + 1 < NFXORDER ? M_DS + ord[k + 1] : M_MS);
+            const float x = (ra.getRight() + rb.getX()) * 0.5f;
+            if (std::abs(x - GAP[k]) < 0.5f)
+                continue;
+            const float hw = 8.0f, y0 = ra.getY() - 4.0f, hh = ra.getHeight() + 8.0f;
+            g.setOpacity(1.0f);
+            g.drawImage(ch, roundToInt(x - hw), roundToInt(y0), roundToInt(hw * 2), roundToInt(hh), roundToInt((GAP[k] - hw) * k2),
+                        roundToInt(y0 * k2), roundToInt(hw * 2 * k2), roundToInt(hh * k2));
+        }
     }
-    seamV(M_DR, M_PL);
-    /* the chassis' rivets */
-    for (float x : {8.0f, (float)W - 8.0f})
-        for (float y : {429.0f, 649.0f, 925.0f, (float)H - 10.0f})
-            rivet(g, {x, y}, 3.2f);
     /* the lab's scars: welds, a patch, warning stickers, parts broken off at a corner, old cobwebs */
     {
         auto R = [this](int m) { return moduleRect(m); };
-        weld(g, {R(M_ENV).getX() + 380.0f, R(M_ENV).getY() + 1.5f}, {R(M_ENV).getX() + 470.0f, R(M_ENV).getY() + 1.5f}, 31);
-        weld(g, {R(M_FLT).getX() + 300.0f, R(M_FLT).getBottom() - 1.5f}, {R(M_FLT).getX() + 400.0f, R(M_FLT).getBottom() - 1.5f}, 32);
-        weld(g, {R(M_LFO).getX() + 1.5f, R(M_LFO).getY() + 60.0f}, {R(M_LFO).getX() + 1.5f, R(M_LFO).getY() + 130.0f}, 33);
-        weld(g, {R(M_MS).getX() + 90.0f, R(M_MS).getBottom() - 1.5f}, {R(M_MS).getX() + 170.0f, R(M_MS).getBottom() - 1.5f}, 34);
-        if (!isEmpty(M_OSC))
-            sticker(g, {R(M_OSC).getX() + 500.0f, R(M_OSC).getY() + 238.0f, 104.0f, 44.0f}, 0, -0.06f, 41);
-        if (!isEmpty(M_FLT))
-            patchPlate(g, {R(M_FLT).getX() + 26.0f, R(M_FLT).getY() + 272.0f, 170.0f, 50.0f}, String::fromUTF8("SPECIMEN N\u00ba 23"), 42);
-        sticker(g, {R(M_ENV).getX() + 300.0f, R(M_ENV).getY() + 168.0f, 230.0f, 26.0f}, 1, 0.012f, 43);
-        if (!isEmpty(M_DS))
-            sticker(g, {R(M_DS).getX() + 28.0f, R(M_DS).getY() + 210.0f, 84.0f, 26.0f}, 2, 0.05f, 44);
-        for (const auto &bc : brokenCorners())
-            brokenCorner(g, bc);
-        cobweb(g, {0.0f, (float)H}, 58.0f, -1.5708f, 0.0f, 51);
-        cobweb(g, {R(M_GLB).getRight(), R(M_GLB).getY()}, 44.0f, 1.5708f, 3.1416f, 52);
-        cobweb(g, {(float)W, 84.0f}, 34.0f, 1.5708f, 3.1416f, 54);
+        juce::ignoreUnused(R);                       /* (the picture has its own: welds, a broken corner, a patch) */
     }
     /* the maker's tag, bottom right */
     rvui::drawTag(g, Rectangle<float>((float)W - 100.0f, (float)H - 19.0f, 80.0f, 18.0f));

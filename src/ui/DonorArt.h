@@ -28,4 +28,9 @@ bool hasKnobs(int id);
 juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> panel, float scale, int seed, float wear);
 /* its average colour, for the things drawn on it (legend contrast) */
 juce::Colour meanColour(int id);
+/* the lab's look, cut from the reference picture of the whole panel (res/skin, 2 px per logical one): part `idx`
+ * (0..15 in the panel's module order), -1 the header, -2 the chassis; `src` the part of it to use (logical px, the
+ * whole picture if empty), scaled to w x h */
+juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h);
+juce::Colour skinMean(int idx);
 } // namespace dart

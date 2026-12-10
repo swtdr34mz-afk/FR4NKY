@@ -61,7 +61,7 @@ juce_add_plugin(Fr4nky
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     MICROPHONE_PERMISSION_ENABLED FALSE)
 
-file(GLOB FR4NKY_ART RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/art/*)
+file(GLOB FR4NKY_ART RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/art/* res/skin/*.jpg)
 juce_add_binary_data(Fr4nkyData SOURCES
     fonts/FiraSans-SemiBold.ttf
     fonts/FiraSans-Bold.ttf
