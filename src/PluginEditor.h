@@ -8,8 +8,10 @@
  *   row 2   the lab's ENVELOPES and LFO 1, F1VE's MOD, the lab's GLOBAL
  *   row 3   the effects in their order: DISTORTION, CHORUS, LO-FI, DELAY, REVERB, SOLARIUM FX, MASTER
  *
- * 1640 x 940, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
+ * 1640 x 1170, scaled to the window (drag the corner; the size is kept). A click on a part's title zooms it. */
 #pragma once
+#include <map>
+#include "ui/DonorArt.h"
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Look.h"
@@ -19,7 +21,7 @@
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
 public:
-    static constexpr int W = 1640, H = 940;
+    static constexpr int W = 1640, H = 1170;
     explicit Fr4nkyPanel(Fr4nkyProcessor &);
     ~Fr4nkyPanel() override;
     void paint(juce::Graphics &) override;
@@ -46,28 +48,53 @@ public:
     void timerCallbackForShot() { timerCallback(); }
 
     /* the parts */
-    enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, NMODULE };
+    enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, M_DR, M_PL, NMODULE };
     struct Style {
         juce::Colour top, bottom, legend, accent, glass;
         rvart::Tone knob = rvart::BLACK;
         int material = 0;        /* 0 paint, 1 brushed metal, 2 cream enamel, 3 wood cheeks */
         juce::String donor;
+        bool glow = true;        /* its donor's colour along its edges */
+        int art = 12;            /* whose knobs and surface (dart::Id) */
+        Style withDonor(const char *d, uint32_t accentColour) const
+        {
+            Style s = *this;
+            s.donor = d;
+            s.accent = juce::Colour(accentColour);
+            return s;
+        }
     };
     Style styleOf(int m) const;
+    Style styleRaw(int m) const;
     int slotParam(int m) const;
     bool isEmpty(int m) const;
     juce::Rectangle<float> moduleRect(int m) const;
     juce::String moduleTitle(int m) const;
     juce::Rectangle<float> plateOf(int m) const;   /* its donor's name plate (the click) */
+    /* the parts broken off at a corner: where, how big, which way the plate lies from there */
+    struct Broken {
+        juce::Point<float> corner;
+        float size;
+        float dx, dy;
+    };
+    std::vector<Broken> brokenCorners() const;
+    void brokenCorner(juce::Graphics &, const Broken &);
+    /* where it sparks from under the parts */
+    std::vector<juce::Point<float>> sparkPoints() const;
 
 private:
     void timerCallback() override;
     void paintBackground(juce::Graphics &, float sc);
     void drawModule(juce::Graphics &, int m, float sc);
+    /* part m's surface (m = -1 the header, -2 the chassis) */
+    const juce::Image &materialOf(int m, int art, float sc, float wear = 1.0f);
     void layoutControls();
     juce::SharedResourcePointer<rvui::UiResources> res;
     rvui::Look look;
     juce::Image background;
+    dart::Keep art;
+    float bgScale = 1.0f;                              /* (the scale the panel is being drawn at) */                                    /* the donors' knobs and surfaces, loaded once */
+    std::map<juce::String, juce::Image> materials;   /* each part's surface, per donor and scale */
     float backgroundScale = 0.0f;
     float slotWas[fk::NP] = {};
     int shownParam = -1;

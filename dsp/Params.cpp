@@ -26,6 +26,7 @@ const char *const C_DL[] = {"EMPTY", "ARIA"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE"};
 const char *const C_SX[] = {"EMPTY", "SOLARIUM-23A"};
 const char *const C_MS[] = {"EMPTY", "HEXENKESSEL"};
+const char *const C_DR[] = {"EMPTY", "DROHNE", "SOLARIUM-23A", "FIKH-ST"};
 const char *const C_MSRC[] = {"OFF", "LFO 1", "LFO 2", "FILTER ENV", "AMP ENV", "VELOCITY", "MOD WHEEL", "KEY", "OSC B", "NOISE"};
 const char *const C_MDST[] = {"OFF", "PITCH", "PITCH A", "PITCH B", "WAVE A", "WAVE B", "CUTOFF", "RESONANCE", "OSC MIX", "FM",
                               "AMP", "PAN"};
@@ -158,6 +159,19 @@ const ParamInfo P[NP] = {
     {"g_vintage", "Vintage", 0, 1, 0.3f, K_KNOB, nullptr},
     {"g_bend", "Bend Range", 1, 12, 2, K_INT, nullptr},
     {"g_volume", "Volume", 0, 1, 0.7f, K_KNOB, nullptr},
+    {"dr_src", "DRONE Slot", 0, 3, 0, K_CHOICE, C_DR},
+    {"dr_prog", "Drone Program", 0, 63, 1, K_INT, nullptr},
+    {"dr_run", "Drone Run", 0, 1, 1, K_SWITCH, nullptr},
+    {"dr_pitch", "Drone Pitch", -12, 12, 0, K_INT, nullptr},
+    {"dr_level", "Drone Level", 0, 1, 0.6f, K_KNOB, nullptr},
+    {"dr_tone", "Drone Tone", 0, 1, 0.5f, K_KNOB, nullptr},
+    {"dr_motion", "Drone Motion", 0, 1, 0.5f, K_KNOB, nullptr},
+    {"pl_oct", "Plates Octave", 1, 6, 3, K_INT, nullptr},
+    {"pl_wave_a", "Plates Wave A", 0, 1, 0.4f, K_KNOB, nullptr},
+    {"pl_wave_b", "Plates Wave B", 0, 1, 0.55f, K_KNOB, nullptr},
+    {"pl_rel", "Plates Release", 0, 1, 0.45f, K_KNOB, nullptr},
+    {"pl_level", "Plates Level", 0, 1, 0.7f, K_KNOB, nullptr},
+    {"fx_order", "FX Order", 0, 719, 0, K_INT, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */
@@ -270,5 +284,68 @@ void charText(int src, float v, char *out, int len)
     case S_DU: std::snprintf(out, (size_t)len, "%s", duGroupName(stepOf(v, hy::NWGROUP))); break;
     default: std::snprintf(out, (size_t)len, "%d %%", (int)std::lround(v * 100.0f)); break;
     }
+}
+} // namespace fk
+
+#include "dro/drohne.h"
+#include "sol/solaris.h"
+#include "fikh/fikh_core.h"
+namespace fk
+{
+int droneProgCount(int src)
+{
+    switch (src) {
+    case DR_DROHNE: return dro::numPresets();
+    case DR_SOLARIUM: return sol::numPresets();
+    case DR_FIKH: return FK_NALGO;
+    default: return 1;
+    }
+}
+const char *droneProgName(int src, int prog)
+{
+    const int n = droneProgCount(src);
+    const int k = ((prog % n) + n) % n;
+    switch (src) {
+    case DR_DROHNE: return dro::presetName(k);
+    case DR_SOLARIUM: return sol::presetName(k);
+    case DR_FIKH: return FK_ALGOS[k].name;
+    default: return "-";
+    }
+}
+} // namespace fk
+
+namespace fk
+{
+/* a permutation by its number (factorial base: 0 is DIST, CHORUS, LO-FI, DELAY, REVERB, SOL FX) */
+void fxOrder(int index, int out[NFXORDER])
+{
+    int pool[NFXORDER] = {0, 1, 2, 3, 4, 5}, n = NFXORDER;
+    int x = index < 0 ? 0 : index % 720;
+    int f = 120;
+    for (int k = 0; k < NFXORDER; k++) {
+        const int q = x / f;
+        x %= f;
+        out[k] = pool[q];
+        for (int j = q; j < n - 1; j++)
+            pool[j] = pool[j + 1];
+        n--;
+        if (n > 0)
+            f /= n;
+    }
+}
+int fxOrderIndex(const int order[NFXORDER])
+{
+    int idx = 0, f = 120;
+    bool used[NFXORDER] = {};
+    for (int k = 0; k < NFXORDER; k++) {
+        int r = 0;
+        for (int j = 0; j < order[k]; j++)
+            r += used[j] ? 0 : 1;
+        used[order[k]] = true;
+        idx += r * f;
+        if (k < NFXORDER - 1)
+            f /= (NFXORDER - 1 - k);
+    }
+    return idx;
 }
 } // namespace fk

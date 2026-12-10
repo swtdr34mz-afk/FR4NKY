@@ -77,7 +77,9 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     for (const auto meta : midi) {
         const auto msg = meta.getMessage();
         renderTo(juce::jlimit(0, n, meta.samplePosition));
-        if (msg.isNoteOn())
+        if (msg.getChannel() == PLATES_CHANNEL && (msg.isNoteOn() || msg.isNoteOff()))   /* the touch plates' own channel */
+            engine.stage2.plateNote(msg.getNoteNumber(), msg.isNoteOn() ? msg.getFloatVelocity() : 0.0f);
+        else if (msg.isNoteOn())
             engine.noteOn(msg.getNoteNumber(), msg.getFloatVelocity());
         else if (msg.isNoteOff())
             engine.noteOff(msg.getNoteNumber());

@@ -9,4 +9,13 @@ set(FR4NKY_DSP
     ${FR4NKY_DSP_DIR}/tz/timezone.c
     ${FR4NKY_DSP_DIR}/tz/params.c
     ${FR4NKY_DSP_DIR}/sol/fx.cpp
-    ${FR4NKY_DSP_DIR}/sol/params.cpp)
+    ${FR4NKY_DSP_DIR}/sol/params.cpp
+    ${FR4NKY_DSP_DIR}/sol/engine.cpp
+    ${FR4NKY_DSP_DIR}/sol/presets.cpp
+    ${FR4NKY_DSP_DIR}/dro/engine.cpp
+    ${FR4NKY_DSP_DIR}/dro/fx.cpp
+    ${FR4NKY_DSP_DIR}/dro/params.cpp
+    ${FR4NKY_DSP_DIR}/dro/presets.cpp
+    ${FR4NKY_DSP_DIR}/fikh/fikh_core.c
+    ${FR4NKY_DSP_DIR}/fikh/FikhEngine.cpp
+    ${FR4NKY_DSP_DIR}/Stage2.cpp)

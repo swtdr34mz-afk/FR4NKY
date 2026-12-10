@@ -50,6 +50,10 @@ enum Param {
     MS_THR, MS_RATIO, MS_RESP, MS_GAIN, MS_BLEND, MS_DJ,
     /* the whole */
     G_VOICES, G_GLIDE, G_UNISON, G_DETUNE, G_VINTAGE, G_BEND, G_VOLUME,
+    /* stage 2: a drone that runs on its own (DROHNE, SOLARIUM-23A or FIKH-ST), SOLARIUM's touch plates on its VCOs */
+    DR_SRC, DR_PROG, DR_RUN, DR_PITCH, DR_LEVEL, DR_TONE, DR_MOTION,
+    PL_OCT, PL_WAVE_A, PL_WAVE_B, PL_REL, PL_LEVEL,
+    FX_ORDER,                         /* the effects' order: a permutation of DIST..SOL FX (MASTER stays last) */
     NP
 };
 
@@ -76,4 +80,10 @@ const char *duGroupName(int g);
 const char *solFxName(int fx);        /* SOLARIUM's effector programs */
 const char *solFxLabel(int fx, int k);
 constexpr int NSOLFX = 24;
+constexpr int NFXORDER = 6;           /* 0 DIST, 1 CHORUS, 2 LO-FI, 3 DELAY, 4 REVERB, 5 SOL FX */
+void fxOrder(int index, int out[NFXORDER]);          /* the permutation's number -> the effects in order */
+int fxOrderIndex(const int order[NFXORDER]);         /* and back */
+enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, NDRONE };
+int droneProgCount(int src);          /* the donor's programs (FIKH-ST: its algorithms) */
+const char *droneProgName(int src, int prog);
 } // namespace fk

@@ -19,6 +19,8 @@ string(STRIP "${PLUGIN_VERSION}" PLUGIN_VERSION)
 project(FR4NKY VERSION ${PLUGIN_VERSION} LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 11)          # (FIKH-ST's C core: _Static_assert; MSVC needs /std:c11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
 
 set(FR4NKY_JUCE_DIR "" CACHE PATH "a JUCE checkout (empty: from GitHub)")
 if(FR4NKY_JUCE_DIR)
@@ -61,12 +63,14 @@ juce_add_plugin(Fr4nky
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
     MICROPHONE_PERMISSION_ENABLED FALSE)
 
+file(GLOB FR4NKY_ART RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS res/art/* res/skin/*.jpg)
 juce_add_binary_data(Fr4nkyData SOURCES
     fonts/FiraSans-SemiBold.ttf
     fonts/FiraSans-Bold.ttf
     fonts/FiraSans-ExtraBold.ttf
     fonts/AnonymousPro-Bold.ttf
-    res/swtdr34mz-tag.png)
+    res/swtdr34mz-tag.png
+    ${FR4NKY_ART})
 
 include(dsp/sources.cmake)
 set(FR4NKY_SOURCES
@@ -74,6 +78,7 @@ set(FR4NKY_SOURCES
     src/PluginEditor.cpp
     src/ui/Look.cpp
     src/ui/Render.cpp
+    src/ui/DonorArt.cpp
     ${FR4NKY_DSP})
 target_sources(Fr4nky PRIVATE ${FR4NKY_SOURCES})
 target_include_directories(Fr4nky PRIVATE dsp src)
