@@ -66,6 +66,7 @@ struct Store {
         juce::Image surf, big, k[4];
         int nk = 0;
         bool cut = false;            /* (its knobs cut out to their outline: they need their own shadow)*/
+        float cutScale = 1.0f, cutDy = 0.0f;   /* (and fill their place: how much bigger, how far down) */
         juce::Colour mean{0xff2a2c2f};
     } art[NART];
     juce::Image grime, skins[18];
@@ -83,7 +84,21 @@ struct Store {
             a.surf = load(n + "_surf.jpg").convertedToFormat(juce::Image::RGB);
             juce::String kn = KNOBS[juce::jlimit(0, NART - 1, id)];
             a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"));
-            a.cut = load(kn + "_big_mask.png").isValid();
+            if (auto mk = load(kn + "_k0_mask.png"); mk.isValid()) {
+                a.cut = true;
+                /* the knob's extent in its frame (from its outline): made to fill its place, centred */
+                juce::Image::BitmapData mb(mk, juce::Image::BitmapData::readOnly);
+                int y0 = mk.getHeight(), y1 = 0;
+                for (int y = 0; y < mk.getHeight(); y++)
+                    for (int x = 0; x < mk.getWidth(); x++)
+                        if (mb.getPixelColour(x, y).getBrightness() > 0.5f)
+                            y0 = juce::jmin(y0, y), y1 = juce::jmax(y1, y);
+                const float fs = (float)mk.getHeight(), hgt = (float)(y1 - y0 + 1) / fs, mid = ((float)(y0 + y1 + 1) * 0.5f) / fs;
+                if (hgt > 0.2f) {
+                    a.cutScale = juce::jlimit(1.0f, 1.6f, 0.94f / hgt);
+                    a.cutDy = (0.5f - mid) * a.cutScale;
+                }
+            }
             for (int i = 0; i < 4; i++)
                 if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
                     a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"));
@@ -250,8 +265,8 @@ bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int 
     float s = r.getWidth() / (float)fs;
     if (a.cut) {
         /* a cut-out knob fills its place: its frame holds room round it (cap near the top, the foot low) */
-        s *= 1.22f;
-        r = r.translated(0.0f, r.getHeight() * 0.07f);
+        s *= a.cutScale;
+        r = r.translated(0.0f, r.getHeight() * a.cutDy);
     }
     juce::Graphics::ScopedSaveState ss(g);
     g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);

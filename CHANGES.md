@@ -2,6 +2,7 @@
 
 ## Unreleased
 - New look for the whole lab: dark, heavy, rusty metal plates with bolted frames, stitched seams, a red TOUCH PLATES panel, green effects, an ochre MASTER and a glowing grille in the header; the empty slots show their cables hanging out
+- KONSEQUENT 73's parts wear the classic fluted black knobs with brushed aluminium caps
 - The controls spread over each part's whole plate, the knobs bigger where there is room
 - The small screens glow through scratched, dirty, sometimes cracked glass
 - The filter's patch plate reads again: its name in glowing green
