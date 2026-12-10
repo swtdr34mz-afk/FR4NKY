@@ -61,15 +61,16 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {PM_FILT, Panel::M_PM, 210, 206, 28, CK_BTN, "FILTER"},
     {PM_SPREAD, Panel::M_PM, 135, 284, 56, CK_KNOB, "PAN SPREAD"},
     /* FILTER */
-    {F_TYPE, Panel::M_FLT, 120, 76, 28, CK_SEL, "TYPE", 150},
-    {F_CUT, Panel::M_FLT, 120, 196, 92, CK_KNOB, "CUTOFF"},
-    {F_RES, Panel::M_FLT, 260, 186, 66, CK_KNOB, "RESONANCE"},
-    {F_ENV, Panel::M_FLT, 380, 186, 66, CK_KNOB, "ENV AMOUNT", 0, true},
-    {F_KEY, Panel::M_FLT, 495, 186, 56, CK_KNOB, "KEY TRACK"},
-    {F_VEL, Panel::M_FLT, 600, 186, 56, CK_KNOB, "VELOCITY"},
-    {F_DRIVE, Panel::M_FLT, 260, 288, 52, CK_KNOB, "DRIVE"},
-    {F_POST, Panel::M_FLT, 380, 288, 52, CK_KNOB, "POST DRIVE"},
-    {F_SPREAD, Panel::M_FLT, 495, 288, 52, CK_KNOB, "STEREO", 0, true},
+    /* (laid out by hand, symmetric: the big cutoff on the left over the patch plate, the rest in two even rows) */
+    {F_TYPE, Panel::M_FLT, 450, 66, 28, CK_SEL, "TYPE", 170},
+    {F_CUT, Panel::M_FLT, 114, 168, 104, CK_KNOB, "CUTOFF"},
+    {F_RES, Panel::M_FLT, 285, 152, 66, CK_KNOB, "RESONANCE"},
+    {F_ENV, Panel::M_FLT, 395, 152, 66, CK_KNOB, "ENV AMOUNT", 0, true},
+    {F_KEY, Panel::M_FLT, 505, 152, 66, CK_KNOB, "KEY TRACK"},
+    {F_VEL, Panel::M_FLT, 615, 152, 66, CK_KNOB, "VELOCITY"},
+    {F_DRIVE, Panel::M_FLT, 395, 268, 58, CK_KNOB, "DRIVE"},
+    {F_POST, Panel::M_FLT, 505, 268, 58, CK_KNOB, "POST DRIVE"},
+    {F_SPREAD, Panel::M_FLT, 505, 268, 58, CK_KNOB, "STEREO", 0, true},
     /* ENVELOPES */
     {FE_A, Panel::M_ENV, 52, 118, 50, CK_KNOB, "ATTACK"},
     {FE_D, Panel::M_ENV, 118, 118, 50, CK_KNOB, "DECAY"},
@@ -215,7 +216,7 @@ void spreadLayout()
     for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
         GROUP_Y[gi] = GROUPS[gi].y;
     for (int m = 0; m < Panel::NMODULE; m++) {
-        if (m == Panel::M_PL)
+        if (m == Panel::M_PL || m == Panel::M_FLT)   /* (the plates and the filter: laid out by hand) */
             continue;
         std::vector<CDef *> cs;
         for (auto &d : CTRL)
@@ -1560,10 +1561,21 @@ Fr4nkyPanel::~Fr4nkyPanel()
     setLookAndFeel(nullptr);
 }
 
+/* a control's x on its part: DRIVE moves to the middle when it has no neighbour (a donor without POST DRIVE/STEREO) */
+static float xOf(const Panel &pn, const CDef &d)
+{
+    if (d.param == F_DRIVE) {
+        const int f = fltSrc((int)pn.proc.value(FLT_SRC));
+        if (f != S_PP && f != S_AR)
+            return 450.0f;
+    }
+    return d.x;
+}
+
 static Rectangle<float> boundsOf(const Panel &pn, const CDef &d)
 {
     auto mr = pn.moduleRect(d.mod);
-    const float cx = mr.getX() + d.x, cy = mr.getY() + d.y;
+    const float cx = mr.getX() + xOf(pn, d), cy = mr.getY() + d.y;
     switch (d.kind) {
     case CK_KNOB: return Rectangle<float>(d.size, d.size).withCentre({cx, cy});
     case CK_BTN: return Rectangle<float>(d.size * 1.5f, d.size).withCentre({cx, cy});
@@ -2219,7 +2231,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         const int fsrc = fltSrc((int)proc.value(FLT_SRC));
         if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
             continue;
-        float cx = r.getX() + d.x, cy = r.getY() + d.y;
+        float cx = r.getX() + xOf(*this, d), cy = r.getY() + d.y;
         float fs = d.size >= 60 ? 13.5f : (d.size >= 44 ? 13.0f : 12.0f);
         g.setFont(rvui::font(Face::label, fs));
         Rectangle<float> lr;
