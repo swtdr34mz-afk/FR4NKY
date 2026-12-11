@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 0.1.0
 - Factory monsters as loot: INIT and three presets open in a fresh lab, one more with every second part you unlock (the preset menu says how far).
 - No work at all while nothing sounds: after a few silent seconds FR4NKY sleeps until a note, a knob or the transport moves.
 - The lab lamp: a warm, green-cast light over the panel, its reflection broken by the worn metal; the knobs catch it too
@@ -47,10 +49,11 @@
 - Empty slots show what the part was plugged into: the socket, the lab's old corroded circuit board, its cables hanging out; the same board shows between the parts and under the broken corners, and each part sits on its own board edge
 - Each staple, each broken corner, each cobweb remnant its own; the donor's colour glows evenly from under each part; dust round every knob, every knob worn its own way
 - New TOUCH PLATES part: SOLARIUM-23A's twelve brass plates play its VCO A and B (press low on a plate for a firm touch, slide across them); MIDI channel 2 plays them too
-- [major] First test version: oscillators, filters, poly mod, pan spread, the mod section and the whole effect chain from eleven swtdr34mz plugins in one lab
+- First test version: oscillators, filters, poly mod, pan spread, the mod section and the whole effect chain from eleven swtdr34mz plugins in one lab
 - New lab look: every part on dark brushed steel, its donor shown by the glow along its edges, steel staples between the parts, a polished name plate
 - The window opens at a comfortable size (at most 100 % and 70 % of the screen) and never larger than the screen
 - More lab: neck bolts, a kV meter on the output, welds, a riveted patch, warning stickers, parts broken off at a corner, sparks flickering from under some parts, old cobwebs, bigger steel staples
 - Every part now looks like the synth it came from: its knobs are the donor plugin's own knobs (rendered from its panel at every position) and its surface is the donor panel's own finish, all of it worn by years in the lab (grime at the edges, scratches, rust)
 - Fast again: the donor art is loaded once per session instead of on every redraw (opening, preset and part changes took seconds), and the worn surfaces are built on all cores
 <!-- no-announce -->
+
