@@ -1,8 +1,9 @@
 #pragma once
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
-/* The lab's loot. A fresh lab has five parts: PROBLEM 6's oscillators, KONSEQUENT 73's filter, PROBLEM 6's chorus,
- * PIPAPO's hall and DRUMFRUIT's drive (EMPTY is always there). Every other part is earned by working with the
+/* The lab's loot. A fresh lab has ten parts: the oscillators of PROBLEM 6, PIPAPO and SOLARIUM-23A, KONSEQUENT 73's
+ * filter, PROBLEM 6's chorus, PIPAPO's hall and SCHALL&RAUM, DRUMFRUIT's drive, HEXENKESSEL on the master and the
+ * COLLAPSE drone (EMPTY is always there). Every other part is earned by working with the
  * instrument, a step at a time (the table: prize() in PluginProcessor.cpp): change a part, save a preset, use every
  * part you start with, share a patch, time in the lab, time on one patch.
  *
@@ -25,10 +26,10 @@ public:
         int kind, need;
         Part parts[4];              /* (param -1: no more) */
     };
-    static constexpr int N = 17;
+    static constexpr int N = 15;
     static const Prize &prize(int i);
     /* the parts a fresh lab has (the starters: STARTERS counts them used) */
-    static constexpr int NSTART = 5;
+    static constexpr int NSTART = 10;
     static const Part &starter(int i);
 
     Loot() { load(); }
@@ -135,8 +136,8 @@ private:
     }
     juce::File file() const
     {
-        /* (a new file: the first lab, with its five prizes, is not this one's) */
-        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("FR4NKY").getChildFile("lab2.xml");
+        /* (a new file: the earlier labs' prizes counted differently) */
+        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("FR4NKY").getChildFile("lab3.xml");
     }
     void load()
     {

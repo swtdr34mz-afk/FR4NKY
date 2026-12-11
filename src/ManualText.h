@@ -128,7 +128,7 @@ static const swtd::ManLine kManual[] = {
     { 'R', "Any size", "Drag the window's corner. The size is remembered." },
     { 'R', "Your sounds", "SAVE next to the name: your own presets, kept through every update." },
     { 'R', "SHARE", "Play your patch, press SHARE: the patch and its last 10 seconds land in a folder, and Discord's #user-patches opens. Drag both in. Patch of the Month is waiting." },
-    { 'R', "The lab's loot", "A fresh lab has five parts: PROBLEM 6 oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall, DRUMFRUIT drive. Change a part, save a preset, use all five, SHARE, spend time: the rest unlocks, step by step. Each menu says how far you are." },
+    { 'R', "The lab's loot", "A fresh lab has ten parts: PROBLEM 6, PIPAPO and SOLARIUM oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall and SCHALL&RAUM, DRUMFRUIT drive, HEXENKESSEL master, the COLLAPSE drone. Change a part, save a preset, use them all, SHARE, spend time: the rest unlocks, step by step. Each menu says how far you are." },
     { 'H', "Mouse tricks", "" },
     { 'R', "Drag", "Up and down moves a knob or slider." },
     { 'R', "Shift + drag", "Fine moves. For surgeons, and people with fingers." },
