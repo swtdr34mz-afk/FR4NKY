@@ -59,7 +59,7 @@ public:
     bool loadUser(const juce::File &f);
     bool saveUser(const juce::String &name);
     /* SHARE: the patch and the last 10 seconds of what it played, as two files in a folder of their own (for the
-       Discord channel user-patches); false and why, when there is nothing to share */
+       Discord forum #presets); false and why, when there is nothing to share */
     bool share(juce::File &wav, juce::File &patch, juce::String &why);
     static constexpr double SHARE_SECONDS = 10.0;
     void stepPreset(int d);                           /* the arrows: through the factory's, then the user's */

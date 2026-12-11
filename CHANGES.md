@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SHARE opens the new #presets forum on Discord (one post per instrument: reply in the FR4NKY one) instead of #user-patches
 
 ## 0.1.0
 - Factory monsters as loot: INIT and three presets open in a fresh lab, one more with every second part you unlock (the preset menu says how far).
