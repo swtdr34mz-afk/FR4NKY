@@ -51,7 +51,14 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
 - Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.
 
-## Naechster Schritt: Release Sonntag 13.12.2026 abends
+## Stand 11.12.2026 abends: v0.1.0 RELEASED (21:20)
+- PR #3 gemergt, auto-release.yml neu im Repo (Notizen unter ## Unreleased, VERSION setzt der Release), v0.1.0 mit allen Dateien (Win/Mac pkg/Linux).
+- Homepage-Karte (Synths, oben), img/fr4nky.jpg, Manual online; Discord-Post lief automatisch (new -> vst) mit den Notizen aus
+  Homepage announcements/release-notes/FR4NKY-v0.1.0.md (neue Regel in tools/update_releases.py: Datei <repo>-<tag>.md ersetzt die Release-Notizen auf der Seite).
+- Vor dem Release noch: Regler-Alterung ueber Details, PROBLEM-6-Regler im REEVES-Stil, LED-Abstand, Schlafmodus bei Stille, Factory-Presets als Loot (INIT + 3 offen, je 2 Teile eins mehr).
+- Offen: Welcome-Card nach Preset-Konzept, YR-1998-Optik, PIPAPO-Chorus Stereo, Schatten der P6-Regler rechts unten etwas hart. Lokal: git fetch origin main aktualisiert origin/main nicht (FETCH_HEAD nehmen).
+
+## (erledigt) Release-Plan Sonntag 13.12.2026
 - Tom macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
 - Release-Ablauf: Windows-Build final, hold weg + Label mac, Mac gruen, mergen -> Auto-Release; Homepage-Karte (neu, Synths, 200-255 Zeichen, eigene Idee ohne "in the spirit of"), Manual-Knopf auf der Karte, gen_index.py fuer manuals/ (fr4nky schon in ORDER), Discord-Post (nur Neuheiten, kein Name).
 - Offene Ideen: Welcome-Card + 3 SIGNATURE-Presets nach dem Preset-Konzept (noch nicht gemacht: aktuell Init + 10 alte Presets).
