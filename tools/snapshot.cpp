@@ -1,3 +1,4 @@
+#include <functional>
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing.
@@ -47,6 +48,30 @@ int main(int argc, char **argv)
                 l->poll();
             pn->timerCallbackForShot();
         }
+    if (std::getenv("FR4NKY_WATCH")) {   /* a knob moved by the host: its value box shows */
+        for (auto *c : ed->getChildren())
+            if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c)) {
+                proc.param(fk::F_CUT)->setValueNotifyingHost(0.2f);
+                pn->timerCallbackForShot();
+            }
+    }
+    if (std::getenv("FR4NKY_TIPS")) {   /* every control's tooltip: the manual's line, or what is missing */
+        swtd::Tips *tp = nullptr;
+        for (auto *c : ed->getChildren())
+            if (auto *t = dynamic_cast<swtd::Tips *>(c)) tp = t;
+        if (tp == nullptr) { std::printf("no tips\n"); return 1; }
+        std::function<void(juce::Component &)> walk = [&](juce::Component &c) {
+            for (auto *ch : c.getChildren()) {
+                if (ch->isVisible() && ch != tp) {
+                    auto t = tp->getTipFor(*ch);
+                    if (t.isNotEmpty()) std::printf("%s\n", t.replace("\n", "  |  ").toRawUTF8());
+                }
+                walk(*ch);
+            }
+        };
+        walk(*ed);
+        return 0;
+    }
     if (std::getenv("FR4NKY_PERF")) {   /* what a frame costs: the whole panel, and the parts that move while playing */
         juce::Image im(juce::Image::RGB, (int)(Fr4nkyPanel::W * scale), (int)(Fr4nkyPanel::H * scale), true);
         auto run = [&](const char *name, juce::Rectangle<int> r) {

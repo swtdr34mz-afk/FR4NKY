@@ -1,6 +1,10 @@
 # Changes
 
 ## Unreleased
+- Tooltips: hover over a control for its name and a line from the manual
+- The ? button in the header: the manual (built in, works offline, or online with pictures) and tooltips on / off
+- Cmd-click (Ctrl-click) a knob to type its value
+- A knob moved by a hardware controller (MIDI learn) or by automation shows its value, like a turn with the mouse
 - Lighter on the graphics: the value box that shows while a knob turns now redraws only its own spot when it goes, not the whole panel (no more short stall about a second after a turn)
 - Fixed: the PROBLEM 6 chorus crackled more and more the longer the plugin ran (its delay read lost precision after a minute)
 - ARIA is called CRUISE in the slot menus (filter and delay)

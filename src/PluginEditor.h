@@ -18,6 +18,8 @@
 #include "ui/Look.h"
 #include "ui/Render.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "TipsText.h"
+#include "ManualText.h"
 
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
@@ -108,6 +110,7 @@ private:
     juce::Rectangle<int> shownBox;   /* where the value box was last drawn (only that redrawn when it goes) */
     juce::Rectangle<float> valueBox() const;
     int serialWas = -1;
+    swtd::ParamWatch watch;                           /* (a knob moved by a controller or the host: its value shows) */
     std::vector<std::unique_ptr<juce::Component>> owned;
     friend class Fr4nkyEditor;
 };
@@ -125,5 +128,9 @@ private:
     Fr4nkyPanel panel;
     bool sized = false;
     szoom::Driver zoom{*this, panel, (float)Fr4nkyPanel::W, (float)Fr4nkyPanel::H, juce::Colour(0xffd9dccb), juce::Colour(0xffd9dccb), &panel.sharp};
+    /* tooltips (the control under the mouse: its name and the manual's line), the ? button, typing a value (SwtdHelp.h) */
+    swtd::Tips tips{this, "fr4nky", kTips};
+    swtd::HelpButton help{"fr4nky"};
+    swtd::ValueEntry values{this, tips};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Fr4nkyEditor)
 };

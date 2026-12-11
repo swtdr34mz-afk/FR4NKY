@@ -2046,6 +2046,14 @@ void Fr4nkyPanel::timerCallback()
     }
     for (auto *l : live)
         l->poll();
+    /* a knob moved outside the window (a controller's MIDI learn, the host's automation): shown like a turn */
+    if (int i = watch.poll(proc); i >= 0 && i < proc.getParameters().size())
+        for (auto &c : owned)
+            if (auto *k = dynamic_cast<Knob *>(c.get()); k != nullptr && k->isVisible()
+                                                         && (AudioProcessorParameter *)proc.param(k->def.param) == proc.getParameters()[i]) {
+                touch(k->def.param, k->getBounds());
+                break;
+            }
     if (shownParam >= 0 && Time::getMillisecondCounterHiRes() - shownAt > 1400.0) {
         shownParam = -1;
         repaint(shownBox);   /* (only where the box was: the whole panel would be a long frame) */
@@ -2703,7 +2711,29 @@ std::vector<szoom::Section> Fr4nkyPanel::zoomSections()
     return szoom::collect([this](Graphics &g) { paintBackground(g, 1.0f); });
 }
 
+namespace
+{
+/* the manual's words for a control: its part's name in front (the manual's sections), the envelopes by their own name */
+String tipKey(const Fr4nkyPanel &pn, const CDef &d)
+{
+    static const char *const TAG[Fr4nkyPanel::NMODULE] = {"OSC", "POLY MOD", "FILTER", "", "LFO", "MOD", "GLOBAL", "DIST", "CHORUS",
+                                                        "LO-FI", "DELAY", "REVERB", "FX", "MASTER", "DRONE", "PLATES"};
+    if (d.mod == Fr4nkyPanel::M_ENV)
+        return String(info(d.param).name);   /* ("Filter Env Attack", "Amp Env Release") */
+    String l = d.param == O_CHAR ? String("CHARACTER") : d.param == O_WAVE_A ? String("WAVE A") : d.param == O_WAVE_B ? String("WAVE B")
+                                                                                                          : labelOf(pn, d);
+    if (l.isEmpty())
+        l = info(d.param).name;
+    const String tag = TAG[jlimit(0, Fr4nkyPanel::NMODULE - 1, d.mod)];
+    if (l.startsWithIgnoreCase(tag) || l.startsWithIgnoreCase("SOLARIUM"))   /* ("Mod 1 Source", "Reverb Era": named already) */
+        return l;
+    return tag + " " + l;
+}
+} // namespace
+
 /* ======================================================================================= the editor === */
+/* the ? button: in the header between the lab's name and the lightning (fractions of the window) */
+static constexpr float HELP_X = 547.0f / Fr4nkyPanel::W, HELP_Y = 42.0f / Fr4nkyPanel::H, HELP_D = 24.0f / Fr4nkyPanel::W;
 Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
 {
     addAndMakeVisible(panel);
@@ -2726,7 +2756,27 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
     s = jlimit(0.4, jmax(0.4, screenMax), s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    help.withManual(kManual, "FR4NKY");
+    addAndMakeVisible(help);
+    help.place(HELP_X, HELP_Y, HELP_D);
+    tips.setFinder([this](juce::Component &c, juce::Point<int>) -> swtd::Found {
+        swtd::Found f;
+        const CDef *d = nullptr;
+        if (auto *k = dynamic_cast<Knob *>(&c)) d = &k->def;
+        else if (auto *b = dynamic_cast<Btn *>(&c)) d = &b->def;
+        else if (auto *s = dynamic_cast<Sel *>(&c)) d = &s->def;
+        else if (auto *r = dynamic_cast<Readout *>(&c)) d = &r->def;
+        if (d != nullptr) {
+            f.param = proc.param(d->param);
+            f.label = tipKey(panel, *d);
+        } else if (dynamic_cast<SlotPlate *>(&c) != nullptr) {
+            f.label = "FROM";
+        } else if (dynamic_cast<TouchPlates *>(&c) != nullptr)
+            f.label = "TOUCH PLATES";
+        return f;
+    });
 }
+
 
 Fr4nkyEditor::~Fr4nkyEditor() = default;
 
@@ -2734,6 +2784,7 @@ void Fr4nkyEditor::resized()
 {
     float s = (float)getWidth() / (float)Fr4nkyPanel::W;
     zoom.resized();
+    help.place(HELP_X, HELP_Y, HELP_D);
     if (!sized)
         return;
     proc.uiScale = s;
