@@ -50,3 +50,8 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Idee offen: COLLAPSE / MUTATE als DRONE-Spender.
 - COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
 - Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.
+
+## Naechster Schritt: Release Sonntag 13.12.2026 abends
+- Tom macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
+- Release-Ablauf: Windows-Build final, hold weg + Label mac, Mac gruen, mergen -> Auto-Release; Homepage-Karte (neu, Synths, 200-255 Zeichen, eigene Idee ohne "in the spirit of"), Manual-Knopf auf der Karte, gen_index.py fuer manuals/ (fr4nky schon in ORDER), Discord-Post (nur Neuheiten, kein Name).
+- Offene Ideen: Welcome-Card + 3 SIGNATURE-Presets nach dem Preset-Konzept (noch nicht gemacht: aktuell Init + 10 alte Presets).
