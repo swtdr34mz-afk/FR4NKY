@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- A part won shows as a small notice that slides down at the top right (like a phone's), not over the whole panel; the panel stays playable
 - Three new parts to earn: DR34MLESS oscillators (the CS-80's saw and narrowing square, RING MOD), MATRATZE's filter (two Matriarch ladders: series, stereo, parallel, SPACING), SCHALL&RAUM in the REVERB slot (its room with SHIMMER)
 - A fresh lab starts with five parts (PROBLEM 6 oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall, DRUMFRUIT drive); every other part is earned in 14 steps: change a part, save a preset, use all five, share a patch, time in the lab, time on a patch
 - Init Patch now uses KONSEQUENT 73's filter

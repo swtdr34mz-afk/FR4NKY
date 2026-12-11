@@ -1528,70 +1528,86 @@ private:
     float glow = 0.1f, painted = -1.0f, phase = 0.0f;
 };
 
-/* --------------------------------- a part won: a banner over the panel, lightning round it, then gone --- */
+/* --------------------------------- a part won: a small notice slides down at the top right, like a phone's, then
+ * goes back up; several in a row wait their turn. It never takes a click (the panel stays playable under it). */
 class UnlockBanner : public Component, private Timer
 {
 public:
+    static constexpr int TW = 380, TH = 74;   /* (the notice; the component: its slide room) */
     UnlockBanner() { setInterceptsMouseClicks(false, false); setVisible(false); }
     void show(const String &part, const String &how)
     {
-        title = part;
-        why = how;
-        born = Time::getMillisecondCounterHiRes();
-        setVisible(true);
-        toFront(false);
-        startTimerHz(30);
+        queue.add({part, how});
+        if (!isTimerRunning())
+            next();
     }
     void paint(Graphics &g) override
     {
         const float t = (float)((Time::getMillisecondCounterHiRes() - born) / 1000.0);
-        const float a = jlimit(0.0f, 1.0f, std::min(t * 3.0f, (6.5f - t) * 1.5f));
-        auto b = getLocalBounds().toFloat();
-        auto card = Rectangle<float>(700.0f, 150.0f).withCentre(b.getCentre());
-        g.setColour(Colours::black.withAlpha(0.55f * a));
-        g.fillRect(b);
-        /* lightning from the card's corners (new each frame: it crackles) */
-        Random r((int64)(t * 30.0f) * 7919 + 3);
-        for (int k = 0; k < 4; k++) {
-            Point<float> p(k & 1 ? card.getRight() : card.getX(), k & 2 ? card.getBottom() : card.getY());
-            Path bolt;
-            bolt.startNewSubPath(p);
-            const Point<float> dir((k & 1 ? 1.0f : -1.0f), (k & 2 ? 1.0f : -1.0f));
-            for (int s = 0; s < 7; s++) {
-                p += Point<float>(dir.x * (12.0f + r.nextFloat() * 22.0f), dir.y * (6.0f + r.nextFloat() * 14.0f)) + Point<float>((r.nextFloat() - 0.5f) * 18.0f, (r.nextFloat() - 0.5f) * 18.0f);
-                bolt.lineTo(p);
-            }
-            g.setColour(Colour(0xff9dff6a).withAlpha(0.25f * a));
-            g.strokePath(bolt, PathStrokeType(6.0f));
-            g.setColour(Colours::white.withAlpha(0.9f * a * (r.nextFloat() < 0.8f ? 1.0f : 0.2f)));
-            g.strokePath(bolt, PathStrokeType(1.4f));
-        }
-        g.setColour(Colour(0xff9dff6a).withAlpha(0.35f * a));
-        g.fillRoundedRectangle(card.expanded(6.0f), 10.0f);
-        g.setColour(Colour(0xff101410).withAlpha(0.95f * a));
-        g.fillRoundedRectangle(card, 8.0f);
-        g.setColour(Colour(0xff9dff6a).withAlpha(a));
-        g.drawRoundedRectangle(card, 8.0f, 2.0f);
-        g.setFont(rvui::font(Face::label, 15.0f));
-        g.drawText("PART UNLOCKED", card.withHeight(40.0f).translated(0, 10.0f), Justification::centred);
-        g.setColour(Colours::white.withAlpha(a));
-        g.setFont(rvui::font(Face::title, 34.0f));
-        g.drawFittedText(title, card.withTrimmedTop(44.0f).withHeight(44.0f).reduced(16.0f, 0.0f).toNearestInt(), Justification::centred, 1, 0.55f);
-        g.setColour(Colour(0xffd9dccb).withAlpha(0.8f * a));
-        g.setFont(rvui::font(Face::label, 14.0f));
-        g.drawText("for: " + why + "  -  find it in its slot's menu", card.withTrimmedTop(96.0f).withHeight(30.0f), Justification::centred);
+        const float in = jlimit(0.0f, 1.0f, t / 0.28f), out = jlimit(0.0f, 1.0f, (t - (HOLD - 0.28f)) / 0.28f);
+        auto ease = [](float x) { return 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x); };
+        const float y = -(float)TH - 4.0f + ((float)TH + 14.0f) * (ease(in) - ease(out));
+        auto card = Rectangle<float>(4.0f, y, (float)TW - 8.0f, (float)TH);
+        /* its shadow, the glass, a red edge */
+        g.setColour(Colours::black.withAlpha(0.45f));
+        g.fillRoundedRectangle(card.translated(0.0f, 3.0f).expanded(2.0f), 12.0f);
+        g.setColour(Colour(0xf0141416));
+        g.fillRoundedRectangle(card, 11.0f);
+        g.setColour(Colour(0xffff3b30).withAlpha(0.85f));
+        g.drawRoundedRectangle(card.reduced(0.5f), 11.0f, 1.4f);
+        /* the lightning mark, left */
+        auto icon = card.removeFromLeft(54.0f).reduced(12.0f, 16.0f);
+        Path bolt;
+        bolt.startNewSubPath(icon.getX() + icon.getWidth() * 0.62f, icon.getY());
+        bolt.lineTo(icon.getX() + icon.getWidth() * 0.12f, icon.getCentreY() + 2.0f);
+        bolt.lineTo(icon.getCentreX(), icon.getCentreY() + 2.0f);
+        bolt.lineTo(icon.getX() + icon.getWidth() * 0.38f, icon.getBottom());
+        bolt.lineTo(icon.getRight() - icon.getWidth() * 0.1f, icon.getCentreY() - 3.0f);
+        bolt.lineTo(icon.getCentreX(), icon.getCentreY() - 3.0f);
+        bolt.closeSubPath();
+        g.setColour(Colour(0xffff3b30));
+        g.fillPath(bolt);
+        /* the words: who it is, what was won (red), what for */
+        card = card.reduced(4.0f, 9.0f);
+        g.setColour(Colour(0xffa9b0b4));
+        g.setFont(rvui::font(Face::label, 12.0f));
+        g.drawText("FR4NKY  -  PART UNLOCKED", card.removeFromTop(15.0f), Justification::centredLeft);
+        g.setColour(Colour(0xffff4b3e));
+        g.setFont(rvui::font(Face::title, 21.0f));
+        g.drawFittedText(cur.part, card.removeFromTop(26.0f).toNearestInt(), Justification::centredLeft, 1, 0.6f);
+        g.setColour(Colour(0xffd9dccb).withAlpha(0.85f));
+        g.setFont(rvui::font(Face::label, 12.0f));
+        g.drawFittedText("for: " + cur.how + "  -  in its slot's menu now", card.toNearestInt(), Justification::centredLeft, 1, 0.7f);
     }
 
+    void settleForShot() { born -= 1000.0; }
+
 private:
-    void timerCallback() override
+    static constexpr float HOLD = 4.2f;   /* (seconds on screen, the slides included) */
+    struct Item {
+        String part, how;
+    };
+    void next()
     {
-        if (Time::getMillisecondCounterHiRes() - born > 6500.0) {
+        if (queue.isEmpty()) {
             stopTimer();
             setVisible(false);
+            return;
         }
+        cur = queue.removeAndReturn(0);
+        born = Time::getMillisecondCounterHiRes();
+        setVisible(true);
+        toFront(false);
+        startTimerHz(60);
+    }
+    void timerCallback() override
+    {
+        if (Time::getMillisecondCounterHiRes() - born > HOLD * 1000.0)
+            next();
         repaint();
     }
-    String title, why;
+    Array<Item> queue;
+    Item cur;
     double born = 0.0;
 };
 
@@ -2020,7 +2036,7 @@ void Fr4nkyPanel::layoutControls()
     addAndMakeVisible(*sparks);
     owned.push_back(std::move(sparks));
     auto ub = std::make_unique<UnlockBanner>();
-    ub->setBounds(0, 0, W, H);
+    ub->setBounds(W - UnlockBanner::TW - 12, 0, UnlockBanner::TW, UnlockBanner::TH + 20);   /* (top right: its slide room) */
     addChildComponent(*ub);
     banner = ub.get();
     owned.push_back(std::move(ub));
@@ -2029,7 +2045,7 @@ void Fr4nkyPanel::layoutControls()
 void Fr4nkyPanel::showBannerForShot(const String &part, const String &how)
 {
     if (auto *b = dynamic_cast<UnlockBanner *>(banner))
-        b->show(part, how), b->setAlpha(1.0f);
+        b->show(part, how), b->settleForShot();
 }
 
 void Fr4nkyPanel::timerCallback()
