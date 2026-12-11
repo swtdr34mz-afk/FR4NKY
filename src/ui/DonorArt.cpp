@@ -17,7 +17,7 @@ const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5
 /* each donor's knob travel (degrees, end to end) */
 const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
 /* how old each donor's knobs look in the lab (1: decades of it; HEXENKESSEL's were photographed worn already) */
-const float AGE[NART] = {1.0f, 1.0f, 1.0f, 0.9f, 1.0f, 1.0f, 0.9f, 1.0f, 0.9f, 0.8f, 0.35f, 0.9f, 1.0f, 0.7f, 0.8f, 0.85f, 1.0f};
+const float AGE[NART] = {0.8f, 0.8f, 0.8f, 0.72f, 0.8f, 0.8f, 0.72f, 0.8f, 0.72f, 0.64f, 0.3f, 0.72f, 1.5f, 0.7f, 0.8f, 0.85f, 1.0f};
 
 juce::Image load(const juce::String &name)
 {
