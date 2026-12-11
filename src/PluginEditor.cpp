@@ -914,8 +914,9 @@ public:
     explicit PresetBar(Panel &p) : pn(p) {}
     Rectangle<float> prevBox() const { return {0, 0, 34, (float)getHeight()}; }
     Rectangle<float> nextBox() const { return {36, 0, 34, (float)getHeight()}; }
-    Rectangle<float> saveBox() const { return {(float)getWidth() - 70, 0, 70, (float)getHeight()}; }
-    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 148, (float)getHeight()}; }
+    Rectangle<float> saveBox() const { return {(float)getWidth() - 144, 0, 70, (float)getHeight()}; }
+    Rectangle<float> shareBox() const { return {(float)getWidth() - 72, 0, 72, (float)getHeight()}; }
+    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 222, (float)getHeight()}; }
     void paint(Graphics &g) override
     {
         auto glass = [&](Rectangle<float> r) {
@@ -927,7 +928,7 @@ public:
             g.fillRoundedRectangle(r.reduced(2.0f).withHeight(r.getHeight() * 0.4f), 2.5f);
         };
         const Colour green(0xff9dff6a);
-        for (auto r : {prevBox(), nextBox(), saveBox()})
+        for (auto r : {prevBox(), nextBox(), saveBox(), shareBox()})
             glass(r);
         glass(nameBox());
         g.setColour(green.withAlpha(0.85f));
@@ -944,6 +945,7 @@ public:
         arrow(nextBox(), false);
         g.setFont(rvui::font(Face::mono, 15.0f));
         g.drawText("SAVE", saveBox(), Justification::centred);
+        g.drawText("SHARE", shareBox(), Justification::centred);
         g.setColour(green);
         g.setFont(rvui::font(Face::mono, 19.0f));
         g.drawFittedText(pn.proc.presetName.toUpperCase(), nameBox().reduced(12, 0).toNearestInt(), Justification::centred, 1, 0.8f);
@@ -964,11 +966,29 @@ public:
             pn.proc.stepPreset(1);
         else if (saveBox().contains(p))
             save();
+        else if (shareBox().contains(p))
+            share();
         else
             list();
     }
 
 private:
+    /* SHARE: the patch and its last 10 seconds into a folder, the folder and the user-patches channel opened */
+    void share()
+    {
+        File wav, patch;
+        String why;
+        if (!pn.proc.share(wav, patch, why)) {
+            AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE", why, "OK", this);
+            return;
+        }
+        wav.revealToUser();
+        URL("https://discord.com/channels/1575084208001523804/1576272891039719654").launchInDefaultBrowser();
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE YOUR MONSTER",
+                                         "Your patch and its last seconds are in the folder that just opened:\n\n" + patch.getFileName() + "\n"
+                                             + wav.getFileName() + "\n\nDrag both into #user-patches on Discord and say what to play.",
+                                         "OK", this);
+    }
     void list()
     {
         PopupMenu m, f, u;
@@ -2759,7 +2779,7 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
     help.withManual(kManual, "FR4NKY");
     addAndMakeVisible(help);
     help.place(HELP_X, HELP_Y, HELP_D);
-    tips.setFinder([this](juce::Component &c, juce::Point<int>) -> swtd::Found {
+    tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         swtd::Found f;
         const CDef *d = nullptr;
         if (auto *k = dynamic_cast<Knob *>(&c)) d = &k->def;
@@ -2773,6 +2793,10 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
             f.label = "FROM";
         } else if (dynamic_cast<TouchPlates *>(&c) != nullptr)
             f.label = "TOUCH PLATES";
+        else if (auto *bar = dynamic_cast<PresetBar *>(&c)) {
+            const auto q = pt.toFloat();
+            f.label = bar->shareBox().contains(q) ? "SHARE" : bar->saveBox().contains(q) ? "SAVE" : String();
+        }
         return f;
     });
 }

@@ -64,6 +64,10 @@ bool Fr4nkyProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 void Fr4nkyProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, juce::jmax(samplesPerBlock, 512));
+    recRate = sampleRate;
+    recL.assign((size_t)(sampleRate * SHARE_SECONDS) + 1, 0.0f);
+    recR.assign(recL.size(), 0.0f);
+    recW = 0;
 }
 
 void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
@@ -115,6 +119,16 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     lfoNow = engine.lfoShown();
     compGr = engine.compReduction();
     outLevel = buffer.getMagnitude(0, 0, n);
+    if (const int size = (int)recL.size(); size > 0) {   /* (for SHARE) */
+        int w = recW.load();
+        for (int i = 0; i < n; i++) {
+            recL[(size_t)w] = L[i];
+            recR[(size_t)w] = R[i];
+            if (++w >= size)
+                w = 0;
+        }
+        recW.store(w);
+    }
 }
 
 void Fr4nkyProcessor::setValue(int p, float plain)
@@ -184,6 +198,68 @@ bool Fr4nkyProcessor::saveUser(const juce::String &name)
     ++presetSerial;
     juce::SharedResourcePointer<fk::Loot> loot;      /* (the lab's loot counts it) */
     loot->savedPreset();
+    return true;
+}
+
+bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &why)
+{
+    const int size = (int)recL.size();
+    if (size == 0) {
+        why = "The audio isn't running yet.";
+        return false;
+    }
+    /* the ring in order, oldest first; the silence before and after cut away */
+    const int w = recW.load();
+    juce::AudioBuffer<float> a(2, size);
+    for (int i = 0; i < size; i++) {
+        const int k = (w + i) % size;
+        a.setSample(0, i, recL[(size_t)k]);
+        a.setSample(1, i, recR[(size_t)k]);
+    }
+    auto loud = [&](int i) { return std::fabs(a.getSample(0, i)) > 3.0e-4f || std::fabs(a.getSample(1, i)) > 3.0e-4f; };
+    int b = 0, e = size;
+    while (b < e && !loud(b))
+        b++;
+    while (e > b && !loud(e - 1))
+        e--;
+    if (e - b < (int)(recRate * 0.3)) {
+        why = "Nothing to hear yet: play your patch for a few seconds, then press SHARE.";
+        return false;
+    }
+    const int fade = juce::jmin((int)(recRate * 0.01), (e - b) / 4);
+    juce::AudioBuffer<float> out(2, e - b);
+    for (int c = 0; c < 2; c++) {
+        out.copyFrom(c, 0, a, c, b, e - b);
+        out.applyGainRamp(c, 0, fade, 0.0f, 1.0f);
+        out.applyGainRamp(c, e - b - fade, fade, 1.0f, 0.0f);
+    }
+    auto name = juce::File::createLegalFileName(presetName.trim());
+    if (name.isEmpty())
+        name = "My monster";
+    auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("FR4NKY Shares")
+                   .getChildFile(name + juce::Time::getCurrentTime().formatted(" %Y-%m-%d %H%M%S"));
+    if (!dir.createDirectory()) {
+        why = "Couldn't make the folder " + dir.getFullPathName();
+        return false;
+    }
+    patch = dir.getChildFile(name + ".fr4nky");
+    auto xml = apvts.copyState().createXml();
+    if (xml == nullptr || !xml->writeTo(patch)) {
+        why = "Couldn't write the patch.";
+        return false;
+    }
+    wav = dir.getChildFile(name + ".wav");
+    std::unique_ptr<juce::OutputStream> os(wav.createOutputStream());
+    juce::WavAudioFormat fmt;
+    std::unique_ptr<juce::AudioFormatWriter> wr;
+    if (os != nullptr)
+        wr.reset(fmt.createWriterFor(os.get(), recRate, 2, 24, {}, 0));
+    if (wr == nullptr) {
+        why = "Couldn't write the recording.";
+        return false;
+    }
+    os.release();   /* (the writer owns the stream now) */
+    wr->writeFromAudioSampleBuffer(out, 0, out.getNumSamples());
     return true;
 }
 

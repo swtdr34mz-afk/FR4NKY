@@ -36,6 +36,16 @@ int main(int argc, char **argv)
         proc.processBlock(buf, m);
         peak = juce::jmax(peak, buf.getMagnitude(0, 512));
     }
+    if (std::getenv("FR4NKY_SHARE")) {   /* SHARE's two files */
+        juce::File w, pt;
+        juce::String why;
+        bool ok = proc.share(w, pt, why);
+        std::printf("share %d %s | %s (%lld bytes) | %s\n", ok, why.toRawUTF8(), w.getFullPathName().toRawUTF8(), (long long)w.getSize(), pt.getFullPathName().toRawUTF8());
+        proc.prepareToPlay(48000.0, 512);   /* (cleared: nothing played) */
+        ok = proc.share(w, pt, why);
+        std::printf("silent %d %s\n", ok, why.toRawUTF8());
+        return 0;
+    }
     juce::MemoryBlock st;
     proc.getStateInformation(st);
     proc.setStateInformation(st.getData(), (int)st.getSize());
