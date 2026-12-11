@@ -89,6 +89,7 @@ private:
         float pvel = 0.0f, pdet = 0.0f, ppan = 0.0f, pug = 1.0f;
         float cutPrev = 0.0f;
         bool cutOk = false;
+        float drvPrev = -1.0f, drvNow = 0.0f;   /* DRIVE as this voice hears it: ramped over each chunk (no zipper) */
         int fsrc = -1, ftype = -1;
     };
     void start(Voice &v, int note, float vel, float det, float pan, float ug, int id);
@@ -131,6 +132,7 @@ private:
     dn::Compressor comp;
     dn::DjFilter dj;
     tz_s *reverb = nullptr;
+    float dlMixSm = 0.0f, sxMixSm = 0.0f;           /* (the mixes as heard: gliding to the knob) */
     int chWas = 0, rvWas = 0, rvEra = -1, lfWas = 0, dlWas = 0, sxWas = 0;
     std::vector<float> tL, tR;
 public:

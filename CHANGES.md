@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: turning the filter DRIVE crackled (most with the F1VE filter); the delay MIX and the SOLARIUM FX BLEND glide too now
 - SHARE next to SAVE: the patch and its last 10 seconds (a WAV) go into a folder of their own, the folder opens and so does the Discord channel #user-patches: drag both in
 - Tooltips: hover over a control for its name and a line from the manual
 - The ? button in the header: the manual (built in, works offline, or online with pictures) and tooltips on / off

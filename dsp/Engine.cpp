@@ -495,7 +495,7 @@ int Engine::voicesSounding() const
 /* each donor's filter, one step at the oversampled rate fs. hz: the cutoff; res 0..1 */
 float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, float res)
 {
-    const float drive = P[F_DRIVE];
+    const float drive = v.drvNow;
     if (src != v.fsrc || type != v.ftype) {          /* (another filter in the slot: it starts empty) */
         std::fill(std::begin(v.s), std::end(v.s), 0.0f);
         std::fill(std::begin(v.ty), std::end(v.ty), 0.0f);
@@ -880,9 +880,13 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
     }
     float cutStep = (cutNow - v.cutPrev) / (float)n, cutC = v.cutPrev;
     v.cutPrev = cutNow;
+    if (v.drvPrev < 0.0f)
+        v.drvPrev = v.drvNow = P[F_DRIVE];
+    const float drvT = P[F_DRIVE], drvK = 1.0f - std::exp(-1.0f / (0.008f * sr));   /* (8 ms: a knob, not a step) */
 
     for (int s = 0; s < n; s++) {
         cutC += cutStep;
+        v.drvNow += (drvT - v.drvNow) * drvK;
         /* the envelopes (analogue: the attack aims past the top) */
         if (v.fst == 1) {
             v.fe += (1.3f - v.fe) * fA;
@@ -1346,10 +1350,11 @@ void Engine::fxRender(float *L, float *R, int n)
                 std::copy(L, L + n, tL.begin());
                 std::copy(R, R + n, tR.begin());
                 delay.process(tL.data(), tR.data(), n, P[DL_TIME], P[DL_FB], P[DL_DIFF], P[DL_CHAR], P[DL_MOD]);
-                const float m = P[DL_MIX] * 1.2f;
+                const float mT = P[DL_MIX] * 1.2f, mK = 1.0f - std::exp(-1.0f / (0.008f * sr));   /* (MIX glides: no zipper) */
                 for (int i = 0; i < n; i++) {
-                    L[i] += m * tL[(size_t)i];
-                    R[i] += m * tR[(size_t)i];
+                    dlMixSm += (mT - dlMixSm) * mK;
+                    L[i] += dlMixSm * tL[(size_t)i];
+                    R[i] += dlMixSm * tR[(size_t)i];
                 }
             }
             dlWas = dl;
@@ -1402,15 +1407,16 @@ void Engine::fxRender(float *L, float *R, int n)
                 }
                 solFx[0]->select((int)P[SX_L]);
                 solFx[1]->select((int)P[SX_R]);
-                const float m = P[SX_MIX];
+                const float mT = P[SX_MIX], mK = 1.0f - std::exp(-1.0f / (0.008f * sr));
                 for (int o = 0; o < n; o += 16) {
                     const int k = std::min(16, n - o);
                     float wl[16], wr[16];
                     solFx[0]->process(L + o, wl, k, P[SX_X], P[SX_Y], P[SX_Z]);
                     solFx[1]->process(R + o, wr, k, P[SX_X], P[SX_Y], P[SX_Z]);
                     for (int i = 0; i < k; i++) {
-                        L[o + i] += m * (wl[i] - L[o + i]);
-                        R[o + i] += m * (wr[i] - R[o + i]);
+                        sxMixSm += (mT - sxMixSm) * mK;
+                        L[o + i] += sxMixSm * (wl[i] - L[o + i]);
+                        R[o + i] += sxMixSm * (wr[i] - R[o + i]);
                     }
                 }
             }
