@@ -130,7 +130,7 @@ static AgeLayer ageLayer(int fs, int seed)
 
 /* a strip of square frames (kept as a JPEG): each frame's round knob cut out with a soft edge; `age` (0: as
    photographed) wears it as above, `sweep` (degrees, end to end) turns the wear with each frame */
-juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float age = 0.0f, float sweep = 300.0f, int seed = 1)
+juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float age = 0.0f, float sweep = 300.0f, int seed = 1, float lift = 0.2f)
 {
     if (!rgb.isValid())
         return {};
@@ -199,6 +199,19 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
                 const float L = lum[j];
                 const float cav = juce::jlimit(0.0f, 1.0f, (blurS[j] - L) * 6.0f + (blurL[j] - L) * 1.5f);   /* grooves */
                 const float crown = juce::jlimit(0.0f, 1.0f, (L - blurS[j]) * 6.0f);                       /* ridge tops */
+                /* old black plastic goes matt and greyish (dust ground into it, the surface oxidised); the deepest
+                   blacks lift most, warm */
+                {
+                    const float dk = (1.0f - L) * (1.0f - L) * lift * age;
+                    r += (0.2f - r) * dk, g += (0.185f - g) * dk, b += (0.165f - b) * dk;
+                }
+                /* bare metal (bright, grey) tarnished: dull mottled patches, a faint warm cast */
+                const float mx = juce::jmax(r, juce::jmax(g, b)), mn = juce::jmin(r, juce::jmin(g, b));
+                const float metal = juce::jlimit(0.0f, 1.0f, (L - 0.42f) * 3.0f) * juce::jlimit(0.0f, 1.0f, 1.0f - (mx - mn) * 4.0f);
+                if (metal > 0.0f) {
+                    const float tn = metal * age * (0.1f + 0.22f * fbm((float)lx * 0.09f, (float)ly * 0.09f, seed + 51));
+                    r *= 1.0f - tn * 0.9f, g *= 1.0f - tn, b *= 1.0f - tn * 1.25f;
+                }
                 /* dirt is particles, not a tone: clumpy speckle, only where there is a groove to hold it */
                 const float sp = hash2(lx, ly, seed + 21), clump = vnoise((float)lx * 0.45f, (float)ly * 0.45f, seed + 23);
                 const float speck = juce::jlimit(0.0f, 1.0f, (clump * 0.8f + sp * 0.5f - 0.55f) * 2.5f);
@@ -213,16 +226,19 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
                 const float am = juce::jlimit(0.0f, 1.0f, al.grime[i] * 1.2f) * 0.12f * age;
                 r += (r * 1.04f - r) * am, g += (g * 0.95f - g) * am, b += (b * 0.8f - b) * am;
                 /* an oily thumb smudge: blacks lifted a hair, highlights softened */
-                const float sm = al.smudge[i] * 0.16f * age;
+                const float sm = al.smudge[i] * (0.16f + 0.2f * metal) * age;
                 r += ((0.5f + 0.5f * r) * 0.75f - r) * sm, g += ((0.5f + 0.5f * g) * 0.75f - g) * sm, b += ((0.5f + 0.5f * b) * 0.72f - b) * sm;
                 /* ridge tops rubbed bright, only a little */
                 const float pol = crown * 0.18f * age;
                 r += (0.85f - r) * pol, g += (0.84f - g) * pol, b += (0.8f - b) * pol;
                 /* hairline swirl marks catching the light */
                 const float hr = al.hair[i] * age * (0.6f + 0.4f * (1.0f - cav));
-                r += (0.82f - r) * hr, g += (0.81f - g) * hr, b += (0.78f - b) * hr;
+                {
+                    const float tr = metal > 0.3f ? L * 0.6f : 0.8f;   /* (on bare metal a hairline reads darker, on plastic paler) */
+                    r += (tr - r) * hr, g += (tr * 0.99f - g) * hr, b += (tr * 0.95f - b) * hr;
+                }
                 /* the skirt's outer edge chipped in small spots */
-                if (rr > 0.86f && rr < 0.98f) {
+                if (rr > 0.84f && rr < 0.93f && m > 250) {
                     const float ch = juce::jlimit(0.0f, 1.0f, (vnoise(std::atan2(lyf, lxf) * 22.0f, rr * 14.0f, seed + 31) - 0.72f) * 5.0f) * age;
                     r += (0.62f - r) * ch * 0.55f, g += (0.6f - g) * ch * 0.55f, b += (0.56f - b) * ch * 0.55f;
                 }
@@ -235,8 +251,12 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
                 r *= 1.0f - sc2 * 0.3f, g *= 1.0f - sc2 * 0.3f, b *= 1.0f - sc2 * 0.3f;
                 r += (0.8f - r) * lip * (1.0f - sc2) * 0.35f, g += (0.78f - g) * lip * (1.0f - sc2) * 0.35f, b += (0.74f - b) * lip * (1.0f - sc2) * 0.35f;
                 /* dust specks: pale grey, mostly in the grooves and on the skirt */
-                const float du = al.dust[i] * age * (0.35f + 0.65f * juce::jmax(cav, juce::jlimit(0.0f, 1.0f, (rr - 0.6f) * 3.0f))) * 0.55f;
+                const float du = (m > 250 ? 1.0f : 0.0f) * al.dust[i] * age * (0.35f + 0.65f * juce::jmax(cav, juce::jlimit(0.0f, 1.0f, (rr - 0.6f) * 3.0f))) * 0.55f;
                 r += (0.66f - r) * du, g += (0.64f - g) * du, b += (0.6f - b) * du;
+            }
+            if (m < 255) {   /* the outline's soft edge: the photo's background showed through pale; the knob's edge is in shadow */
+                const float e = 0.45f + 0.55f * (float)m / 255.0f;
+                r *= e, g *= e, b *= e;
             }
             juce::PixelARGB q(255, (juce::uint8)juce::jlimit(0, 255, (int)(r * 255.0f)), (juce::uint8)juce::jlimit(0, 255, (int)(g * 255.0f)),
                               (juce::uint8)juce::jlimit(0, 255, (int)(b * 255.0f)));
@@ -270,7 +290,7 @@ struct Store {
             a.surf = load(n + "_surf.jpg").convertedToFormat(juce::Image::RGB);
             juce::String kn = KNOBS[juce::jlimit(0, NART - 1, id)];
             const float age = AGE[juce::jlimit(0, NART - 1, id)], sw = SWEEP[juce::jlimit(0, NART - 1, id)];
-            a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"), age, sw, id * 31 + 101);
+            a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"), age, sw, id * 31 + 101, 0.15f);
             if (auto mk = load(kn + "_k0_mask.png"); mk.isValid()) {
                 a.cut = true;
                 /* the knob's extent in its frame (from its outline): made to fill its place, centred */
@@ -288,7 +308,7 @@ struct Store {
             }
             for (int i = 0; i < 4; i++)
                 if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
-                    a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"), age, sw, id * 31 + i * 7 + 3);
+                    a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"), age, sw, id * 31 + i * 7 + 3, kn == "K37" ? 0.42f : 0.2f);   /* (KONSEQUENT's small knobs photographed near-black: lifted to sit with its big one) */
             if (a.surf.isValid()) {
                 juce::Image::BitmapData bd(a.surf, juce::Image::BitmapData::readOnly);
                 double r = 0, g = 0, b = 0;
