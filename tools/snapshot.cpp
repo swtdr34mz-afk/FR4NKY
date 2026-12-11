@@ -4,6 +4,7 @@
 /* A picture of the editor (a PNG), without a window: for checking the panel's drawing.
  *   Fr4nkyShot out.png [scale] [preset] [param=value ...] */
 #include "PluginEditor.h"
+#include "Loot.h"
 #include "PluginProcessor.h"
 #include <cstdlib>
 
@@ -35,6 +36,19 @@ int main(int argc, char **argv)
         buf.clear();
         proc.processBlock(buf, m);
         peak = juce::jmax(peak, buf.getMagnitude(0, 512));
+    }
+    if (std::getenv("FR4NKY_LOOT")) {   /* what a fresh lab offers, slot by slot, and the prizes in order */
+        juce::SharedResourcePointer<fk::Loot> loot;
+        for (int sp : {fk::OSC_SRC, fk::FLT_SRC, fk::PM_SRC, fk::MOD_SRC, fk::DS_SRC, fk::CH_SRC, fk::LF_SRC, fk::DL_SRC, fk::RV_SRC, fk::SX_SRC, fk::MS_SRC, fk::DR_SRC}) {
+            const auto &in = fk::info(sp);
+            std::printf("%-14s", in.name);
+            for (int c = 0; c <= (int)in.hi; c++)
+                std::printf(" %s%s", in.choices[c], loot->locked(sp, c) ? "(L)" : "");
+            std::printf("\n");
+        }
+        for (int i = 0; i < fk::Loot::N; i++)
+            std::printf("%2d %-40s %-28s %s\n", i, fk::Loot::prize(i).part, fk::Loot::prize(i).how, loot->progress(i).toRawUTF8());
+        return 0;
     }
     if (std::getenv("FR4NKY_SHARE")) {   /* SHARE's two files */
         juce::File w, pt;
@@ -81,6 +95,11 @@ int main(int argc, char **argv)
         };
         walk(*ed);
         return 0;
+    }
+    if (const char *bn = std::getenv("FR4NKY_BANNER")) {   /* the unlock banner, at full light */
+        for (auto *c : ed->getChildren())
+            if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c))
+                pn->showBannerForShot(fk::Loot::prize(std::atoi(bn)).part, fk::Loot::prize(std::atoi(bn)).how);
     }
     if (std::getenv("FR4NKY_PERF")) {   /* what a frame costs: the whole panel, and the parts that move while playing */
         juce::Image im(juce::Image::RGB, (int)(Fr4nkyPanel::W * scale), (int)(Fr4nkyPanel::H * scale), true);

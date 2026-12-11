@@ -1541,7 +1541,7 @@ public:
         const float t = (float)((Time::getMillisecondCounterHiRes() - born) / 1000.0);
         const float a = jlimit(0.0f, 1.0f, std::min(t * 3.0f, (6.5f - t) * 1.5f));
         auto b = getLocalBounds().toFloat();
-        auto card = Rectangle<float>(560.0f, 150.0f).withCentre(b.getCentre());
+        auto card = Rectangle<float>(700.0f, 150.0f).withCentre(b.getCentre());
         g.setColour(Colours::black.withAlpha(0.55f * a));
         g.fillRect(b);
         /* lightning from the card's corners (new each frame: it crackles) */
@@ -1570,7 +1570,7 @@ public:
         g.drawText("PART UNLOCKED", card.withHeight(40.0f).translated(0, 10.0f), Justification::centred);
         g.setColour(Colours::white.withAlpha(a));
         g.setFont(rvui::font(Face::title, 34.0f));
-        g.drawFittedText(title, card.withTrimmedTop(44.0f).withHeight(44.0f).toNearestInt(), Justification::centred, 1, 0.7f);
+        g.drawFittedText(title, card.withTrimmedTop(44.0f).withHeight(44.0f).reduced(16.0f, 0.0f).toNearestInt(), Justification::centred, 1, 0.55f);
         g.setColour(Colour(0xffd9dccb).withAlpha(0.8f * a));
         g.setFont(rvui::font(Face::label, 14.0f));
         g.drawText("for: " + why + "  -  find it in its slot's menu", card.withTrimmedTop(96.0f).withHeight(30.0f), Justification::centred);
@@ -2020,6 +2020,12 @@ void Fr4nkyPanel::layoutControls()
     owned.push_back(std::move(ub));
 }
 
+void Fr4nkyPanel::showBannerForShot(const String &part, const String &how)
+{
+    if (auto *b = dynamic_cast<UnlockBanner *>(banner))
+        b->show(part, how), b->setAlpha(1.0f);
+}
+
 void Fr4nkyPanel::timerCallback()
 {
     /* the lab's loot: time in the lab and on this patch; a prize won shows its banner */
@@ -2033,6 +2039,9 @@ void Fr4nkyPanel::timerCallback()
             const double dt = jmin(5.0, (now - lootAt) / 1000.0);   /* (a long gap: the host stalled, not time spent) */
             onPatch += dt;
             loot->spent(dt, onPatch);
+            for (int sp : {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, DR_SRC})
+                if (const int c = (int)proc.value(sp); c > 0 || sp == OSC_SRC || sp == FLT_SRC)
+                    loot->present(sp, c);   /* (a part in its slot: used) */
             lootAt = now;
         } else if (lootAt <= 0.0)
             lootAt = now;

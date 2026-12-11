@@ -49,6 +49,7 @@ public:
     };
     std::vector<Live *> live;
     void timerCallbackForShot() { timerCallback(); }
+    void showBannerForShot(const juce::String &part, const juce::String &how);
 
     /* the parts */
     enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, M_DR, M_PL, NMODULE };

@@ -19,8 +19,8 @@ struct Def {
     Set set;
 };
 const Def DEFS[] = {
-    /* a plain starting point: one saw through the PROBLEM 6 filter, no effects */
-    {"Init Patch", {{OSC_SRC, 0}, {FLT_SRC, 0}, {O_WAVE_A, 1.0f / 3}, {O_MIX, 0}, {O_FINE_B, 0}, {F_TYPE, 0}, {F_CUT, 0.7f},
+    /* a plain starting point: one saw through KONSEQUENT 73's filter, no effects (the parts a fresh lab has) */
+    {"Init Patch", {{OSC_SRC, 0}, {FLT_SRC, 3}, {O_WAVE_A, 1.0f / 3}, {O_MIX, 0}, {O_FINE_B, 0}, {F_TYPE, 0}, {F_CUT, 0.7f},
                     {F_RES, 0}, {F_ENV, 0}, {F_DRIVE, 0}, {F_VEL, 0}, {AE_A, 0}, {AE_D, 0.5f}, {AE_S, 1}, {AE_R, 0.25f},
                     {DS_SRC, 0}, {CH_SRC, 0}, {LF_SRC, 0}, {DL_SRC, 0}, {RV_SRC, 0}, {SX_SRC, 0}, {DR_SRC, 0}}},
     {"Stitched Pad", {{G_VOLUME, 0.84f}, {OSC_SRC, 2}, {O_CHAR, 0.31f}, {O_WAVE_A, 0.2f}, {O_WAVE_B, 0.7f}, {O_FINE_B, 12}, {FLT_SRC, 6},
@@ -71,6 +71,9 @@ const std::vector<Preset> &table()
             p.name = DEFS[i].name;
             for (int k = 0; k < NP; k++)
                 p.v[k] = info(k).def;
+            /* (the presets were made when a fresh lab held SOLARIUM's oscillators, PROBLEM 6's filter, PIPAPO's chorus
+               and TIMEZONE: they keep them) */
+            p.v[OSC_SRC] = 6, p.v[FLT_SRC] = 0, p.v[CH_SRC] = 1, p.v[RV_SRC] = 3;
             for (auto &kv : DEFS[i].set)
                 p.v[kv.first] = kv.second;
         }

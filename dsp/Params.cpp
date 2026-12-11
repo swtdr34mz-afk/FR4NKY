@@ -41,15 +41,15 @@ const char *const C_ERA[] = {"KLAR", "NEON", "KONFETTI", "CHROM", "STERNSTAUB"};
 const char *const C_VOICES[] = {"8", "16"};
 
 const ParamInfo P[NP] = {
-    {"osc_src", "OSC Donor", 0, 6, 6, K_CHOICE, C_OSC},
-    {"flt_src", "FILTER Donor", 0, 6, 0, K_CHOICE, C_FLT},
+    {"osc_src", "OSC Donor", 0, 6, 0, K_CHOICE, C_OSC},
+    {"flt_src", "FILTER Donor", 0, 6, 3, K_CHOICE, C_FLT},
     {"pm_src", "POLY MOD Slot", 0, 1, 1, K_CHOICE, C_PM},
     {"mod_src", "MOD Slot", 0, 1, 1, K_CHOICE, C_MOD},
     {"ds_src", "DISTORTION Slot", 0, 1, 0, K_CHOICE, C_DS},
-    {"ch_src", "CHORUS Slot", 0, 3, 1, K_CHOICE, C_CH},
+    {"ch_src", "CHORUS Slot", 0, 3, 2, K_CHOICE, C_CH},
     {"lf_src", "LO-FI Slot", 0, 1, 0, K_CHOICE, C_LF},
     {"dl_src", "DELAY Slot", 0, 1, 1, K_CHOICE, C_DL},
-    {"rv_src", "REVERB Slot", 0, 3, 3, K_CHOICE, C_RV},
+    {"rv_src", "REVERB Slot", 0, 3, 1, K_CHOICE, C_RV},
     {"sx_src", "SOLARIUM FX Slot", 0, 1, 0, K_CHOICE, C_SX},
     {"ms_src", "MASTER Slot", 0, 1, 1, K_CHOICE, C_MS},
 

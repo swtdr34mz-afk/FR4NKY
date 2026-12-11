@@ -1,13 +1,10 @@
 #pragma once
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
-/* The lab's loot: some parts are locked until they are earned by working with the instrument.
- *
- *   3 different parts fitted      -> DROHNE (DRONE slot)
- *   2 presets saved               -> KONSEQUENT 73's filter
- *   5 presets saved               -> YR-1998's oscillators
- *   5 minutes on one patch        -> TIMEZONE (REVERB slot)
- *   10 minutes in the lab         -> FIKH-ST (DRONE slot)
+/* The lab's loot. A fresh lab has five parts: PROBLEM 6's oscillators, KONSEQUENT 73's filter, PROBLEM 6's chorus,
+ * PIPAPO's hall and DRUMFRUIT's drive (EMPTY is always there). Every other part is earned by working with the
+ * instrument, a step at a time (the table: prize() in PluginProcessor.cpp): change a part, save a preset, use every
+ * part you start with, share a patch, time in the lab, time on one patch.
  *
  * Kept on this computer (one file for every instance and project). Locking only stops a part being chosen from its
  * slot's menu: a preset or project that already holds it plays as it always did. Message thread only. */
@@ -19,52 +16,74 @@ namespace fk {
 class Loot
 {
 public:
-    struct Prize {
-        int param, choice;          /* the slot and the part it unlocks */
-        const char *part, *how;     /* the part's name, how it is earned */
+    enum Kind { SWAPS, SAVED, STARTERS, SHARED, LAB_MIN, PATCH_MIN };
+    struct Part {
+        int param, choice;
     };
-    static constexpr int N = 5;
+    struct Prize {
+        const char *part, *how;     /* what it unlocks (its name), how it is earned */
+        int kind, need;
+        Part parts[4];              /* (param -1: no more) */
+    };
+    static constexpr int N = 14;
     static const Prize &prize(int i);
+    /* the parts a fresh lab has (the starters: STARTERS counts them used) */
+    static constexpr int NSTART = 5;
+    static const Part &starter(int i);
 
     Loot() { load(); }
     ~Loot() { save(); }
 
-    /* whether choosing `choice` for `param` is locked; and which prize it is (-1 none) */
+    /* the prize that unlocks choosing `choice` for `param` (-1: none, always there) */
     int prizeOf(int param, int choice) const
     {
         for (int i = 0; i < N; i++)
-            if (prize(i).param == param && prize(i).choice == choice)
-                return i;
+            for (auto &p : prize(i).parts) {
+                if (p.param < 0)
+                    break;
+                if (p.param == param && p.choice == choice)
+                    return i;
+            }
         return -1;
     }
     bool locked(int param, int choice) const
     {
         const int i = prizeOf(param, choice);
-        return i >= 0 && !(won & (1u << i));
+        return i >= 0 && !has(i);
     }
     bool has(int i) const { return (won & (1u << i)) != 0; }
     juce::String progress(int i) const
     {
-        switch (i) {
-        case 0: return juce::String(juce::jmin(3, used.size())) + " / 3";
-        case 1: return juce::String(juce::jmin(2, saved)) + " / 2";
-        case 2: return juce::String(juce::jmin(5, saved)) + " / 5";
-        case 3: return juce::String(juce::jmin(5, (int)(bestPatch / 60.0))) + " / 5 min";
-        default: return juce::String(juce::jmin(10, (int)(total / 60.0))) + " / 10 min";
-        }
+        const auto &p = prize(i);
+        const int now = juce::jmin(p.need, count(p.kind));
+        return juce::String(now) + " / " + juce::String(p.need) + (p.kind == LAB_MIN || p.kind == PATCH_MIN ? " min" : "");
     }
 
-    /* what happened */
+    /* what happened: a part chosen from a slot's menu */
     void fitted(int param, int choice)
     {
-        if (choice <= 0 && param != 0 && param != 1)      /* (an empty slot is no part) */
-            return;
-        used.addIfNotAlreadyThere(juce::String(param) + ":" + juce::String(choice));
+        swaps++;
+        present(param, choice);
         check();
+    }
+    /* a part in its slot while the lab is open (the panel tells, once a second) */
+    void present(int param, int choice)
+    {
+        const auto k = juce::String(param) + ":" + juce::String(choice);
+        if (!used.contains(k)) {
+            used.add(k);
+            check();
+        }
     }
     void savedPreset()
     {
         saved++;
+        check();
+        save();
+    }
+    void sharedPatch()
+    {
+        shared++;
         check();
         save();
     }
@@ -86,12 +105,27 @@ public:
     }
 
 private:
+    int count(int kind) const
+    {
+        switch (kind) {
+        case SWAPS: return swaps;
+        case SAVED: return saved;
+        case SHARED: return shared;
+        case LAB_MIN: return (int)(total / 60.0);
+        case PATCH_MIN: return (int)(bestPatch / 60.0);
+        default: {
+            int n = 0;
+            for (int i = 0; i < NSTART; i++)
+                n += used.contains(juce::String(starter(i).param) + ":" + juce::String(starter(i).choice)) ? 1 : 0;
+            return n;
+        }
+        }
+    }
     void check()
     {
-        const bool now[N] = {used.size() >= 3, saved >= 2, saved >= 5, bestPatch >= 300.0, total >= 600.0};
         bool any = false;
         for (int i = 0; i < N; i++)
-            if (now[i] && !has(i)) {
+            if (!has(i) && count(prize(i).kind) >= prize(i).need) {
                 won |= 1u << i;
                 fresh.add(i);
                 any = true;
@@ -101,13 +135,16 @@ private:
     }
     juce::File file() const
     {
-        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("FR4NKY").getChildFile("lab.xml");
+        /* (a new file: the first lab, with its five prizes, is not this one's) */
+        return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("FR4NKY").getChildFile("lab2.xml");
     }
     void load()
     {
         if (auto x = juce::XmlDocument::parse(file())) {
             won = (juce::uint32)x->getIntAttribute("won", 0);
             saved = x->getIntAttribute("saved", 0);
+            swaps = x->getIntAttribute("swaps", 0);
+            shared = x->getIntAttribute("shared", 0);
             total = x->getDoubleAttribute("total", 0.0);
             bestPatch = x->getDoubleAttribute("bestPatch", 0.0);
             used.addTokens(x->getStringAttribute("used"), ",", "");
@@ -120,6 +157,8 @@ private:
         juce::XmlElement x("FR4NKYLAB");
         x.setAttribute("won", (int)won);
         x.setAttribute("saved", saved);
+        x.setAttribute("swaps", swaps);
+        x.setAttribute("shared", shared);
         x.setAttribute("total", total);
         x.setAttribute("bestPatch", bestPatch);
         x.setAttribute("used", used.joinIntoString(","));
@@ -127,7 +166,7 @@ private:
         x.writeTo(file());
     }
     juce::uint32 won = 0;
-    int saved = 0;
+    int saved = 0, swaps = 0, shared = 0;
     double total = 0.0, bestPatch = 0.0, lastSave = 0.0;
     juce::StringArray used;
     juce::Array<int> fresh;

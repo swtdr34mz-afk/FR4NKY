@@ -46,5 +46,6 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Dazu: Init Patch, P6-Chorus-Fix, CRUISE-Namen, Wertkasten-Redraw, Tooltips + ?-Knopf + Manual (homepage manuals/fr4nky, Worte in tools/manuals/content.py M['fr4nky']), ParamWatch, Strg-Klick-Werte, SHARE (Patch + 10 s WAV, oeffnet #user-patches), DRIVE/DL MIX/SX BLEND ohne Zipper, LOW SPLIT (GLOBAL oben rechts).
 - SwtdHelp.h: lokale Aenderung viewportOf() statt getViewport() (JUCE 8.0.9 hat kein getViewport) - beim naechsten swtd-common-Sync beachten.
 - Tests: FR4NKY_SWEEP / FR4NKY_SWEEP2 (jeder Regler tut etwas), FR4NKY_ZIP (jeder Regler ohne Zipper), FR4NKY_TIPS / FR4NKY_WATCH / FR4NKY_SHARE / FR4NKY_PERF im Shot-Tool.
-- VOR DEM RELEASE (Tom erinnern!): alle Module zum Freischalten einstellen (Loot), aber einfach.
+- Loot neu (11.12.): Start = P6 OSC, K37 FILTER, P6 CHORUS, PIPAPO HALL, DRUMFRUIT DRIVE; 14 Stufen in PluginProcessor.cpp prize(); Datei lab2.xml. Offen: 2-3 weitere Module als Belohnung (Vorschlaege an Tom).
 - Idee offen: COLLAPSE / MUTATE als DRONE-Spender.
+- COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.

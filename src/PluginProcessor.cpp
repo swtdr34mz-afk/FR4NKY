@@ -7,12 +7,31 @@
 /* the lab's loot (src/Loot.h): what unlocks what */
 const fk::Loot::Prize &fk::Loot::prize(int i)
 {
-    static const Prize P[N] = {{fk::DR_SRC, fk::DR_DROHNE, "DROHNE", "fit 3 different parts"},
-                               {fk::FLT_SRC, 3, "KONSEQUENT 73 FILTER", "save 2 presets"},
-                               {fk::OSC_SRC, 5, "YR-1998 OSCILLATORS", "save 5 presets"},
-                               {fk::RV_SRC, 3, "TIMEZONE", "5 minutes on one patch"},
-                               {fk::DR_SRC, fk::DR_FIKH, "FIKH-ST", "10 minutes in the lab"}};
+    using L = fk::Loot;
+    /* the order they come in (easy first); OSC/FILTER choices: 0 PROBLEM 6, 1 TREEGONE, 2 PIPAPO, 3 KONSEQUENT 73,
+       4 DURST, 5 YR-1998 / F1VE, 6 SOLARIUM-23A / CRUISE */
+    static const Prize P[N] = {
+        {"POLY MOD + PROBLEM 6 FILTER", "change a part", L::SWAPS, 1, {{fk::PM_SRC, 1}, {fk::FLT_SRC, 0}, {-1, 0}}},
+        {"F1VE LO-FI", "save a preset", L::SAVED, 1, {{fk::LF_SRC, 1}, {-1, 0}}},
+        {"TREEGONE OSC + FILTER", "use all five starting parts", L::STARTERS, 5, {{fk::OSC_SRC, 1}, {fk::FLT_SRC, 1}, {-1, 0}}},
+        {"CRUISE DELAY", "share a patch (SHARE)", L::SHARED, 1, {{fk::DL_SRC, 1}, {-1, 0}}},
+        {"DROHNE", "5 minutes in the lab", L::LAB_MIN, 5, {{fk::DR_SRC, fk::DR_DROHNE}, {-1, 0}}},
+        {"PIPAPO OSC, FILTER + CHORUS", "save 3 presets", L::SAVED, 3, {{fk::OSC_SRC, 2}, {fk::FLT_SRC, 2}, {fk::CH_SRC, 1}, {-1, 0}}},
+        {"F1VE MOD, FILTER, CHORUS + PLATE", "change parts 10 times", L::SWAPS, 10, {{fk::MOD_SRC, 1}, {fk::FLT_SRC, 5}, {fk::CH_SRC, 3}, {fk::RV_SRC, 2}}},
+        {"TIMEZONE", "5 minutes on one patch", L::PATCH_MIN, 5, {{fk::RV_SRC, 3}, {-1, 0}}},
+        {"KONSEQUENT 73 OSC + HEXENKESSEL MASTER", "15 minutes in the lab", L::LAB_MIN, 15, {{fk::OSC_SRC, 3}, {fk::MS_SRC, 1}, {-1, 0}}},
+        {"YR-1998 OSCILLATORS", "save 5 presets", L::SAVED, 5, {{fk::OSC_SRC, 5}, {-1, 0}}},
+        {"DURST OSC + FILTER", "30 minutes in the lab", L::LAB_MIN, 30, {{fk::OSC_SRC, 4}, {fk::FLT_SRC, 4}, {-1, 0}}},
+        {"SOLARIUM OSC, FX + DRONE", "share 3 patches", L::SHARED, 3, {{fk::OSC_SRC, 6}, {fk::SX_SRC, 1}, {fk::DR_SRC, fk::DR_SOLARIUM}, {-1, 0}}},
+        {"FIKH-ST + CRUISE FILTER", "45 minutes in the lab", L::LAB_MIN, 45, {{fk::DR_SRC, fk::DR_FIKH}, {fk::FLT_SRC, 6}, {-1, 0}}},
+        {"COLLAPSE", "save 10 presets", L::SAVED, 10, {{fk::DR_SRC, fk::DR_COLLAPSE}, {-1, 0}}}};
     return P[juce::jlimit(0, N - 1, i)];
+}
+
+const fk::Loot::Part &fk::Loot::starter(int i)
+{
+    static const Part S[NSTART] = {{fk::OSC_SRC, 0}, {fk::FLT_SRC, 3}, {fk::CH_SRC, 2}, {fk::RV_SRC, 1}, {fk::DS_SRC, 1}};
+    return S[juce::jlimit(0, NSTART - 1, i)];
 }
 
 using namespace fk;
@@ -263,6 +282,8 @@ bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &wh
     }
     os.release();   /* (the writer owns the stream now) */
     wr->writeFromAudioSampleBuffer(out, 0, out.getNumSamples());
+    juce::SharedResourcePointer<fk::Loot> loot;      /* (the lab's loot counts it) */
+    loot->sharedPatch();
     return true;
 }
 

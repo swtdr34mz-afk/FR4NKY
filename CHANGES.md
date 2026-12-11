@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- A fresh lab starts with five parts (PROBLEM 6 oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall, DRUMFRUIT drive); every other part is earned in 14 steps: change a part, save a preset, use all five, share a patch, time in the lab, time on a patch
+- Init Patch now uses KONSEQUENT 73's filter
 - COLLAPSE in the DRONE slot: its physics drum machine runs by itself (16 patterns, at the host's tempo); TONE becomes MASS, MOTION becomes MUTATE
 - LOW SPLIT in GLOBAL (top right): keys under the split point play one bass voice, -1 OCT and its own LEVEL (0: off)
 - Fixed: turning the filter DRIVE crackled (most with the F1VE filter); the delay MIX and the SOLARIUM FX BLEND glide too now
