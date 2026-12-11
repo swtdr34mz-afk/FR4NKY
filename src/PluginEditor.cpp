@@ -114,7 +114,7 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {G_DETUNE, Panel::M_GLB, 162, 166, 36, CK_KNOB, "DETUNE"},
     {G_BEND, Panel::M_GLB, 218, 166, 36, CK_KNOB, "BEND"},
     /* LOW SPLIT, top right: -1 OCT, the split point, its level */
-    {LS_OCT, Panel::M_GLB, 150, 40, 16, CK_BTN, "-1 OCT"},
+    {LS_OCT, Panel::M_GLB, 150, 38, 22, CK_BTN, "-1 OCT"},
     {LS_SPLIT, Panel::M_GLB, 196, 38, 26, CK_KNOB, "SPLIT"},
     {LS_LEVEL, Panel::M_GLB, 238, 38, 26, CK_KNOB, "LEVEL"},
     /* DISTORTION */
@@ -542,6 +542,7 @@ private:
 };
 
 /* ------------------------------------------------------------------- a button --- */
+static constexpr float BTN_TOP = 14.0f;   /* (a button's body starts this far below its top: its LED above, with air between) */
 class Btn : public Component, public Panel::Live
 {
 public:
@@ -553,7 +554,7 @@ public:
         rvui::drawLed(g, {b.getCentreX(), 4.0f}, 6.0f, on ? 1.0f : 0.0f);
         if (down) {
             g.setColour(Colours::black.withAlpha(0.18f));
-            g.fillRoundedRectangle(b.withTrimmedTop(9.0f).reduced(2.0f), 3.0f);
+            g.fillRoundedRectangle(b.withTrimmedTop(BTN_TOP).reduced(2.0f), 3.0f);
         }
     }
     void poll() override
@@ -1974,7 +1975,7 @@ static Rectangle<float> boundsOf(const Panel &pn, const CDef &d)
     const float cx = mr.getX() + gm.x, cy = mr.getY() + gm.y;
     switch (d.kind) {
     case CK_KNOB: return Rectangle<float>(gm.size, gm.size).withCentre({cx, cy});
-    case CK_BTN: return Rectangle<float>(gm.size * 1.5f, gm.size).withCentre({cx, cy});
+    case CK_BTN: return Rectangle<float>(gm.size * 1.5f, gm.size).withCentre({cx, cy}).withTop(cy - gm.size * 0.5f - (BTN_TOP - 9.0f));   /* (taller upward: air between the LED and the body) */
     default: return Rectangle<float>(d.w, gm.size).withCentre({cx, cy});
     }
 }
@@ -2808,7 +2809,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
                 rvart::knobBody(g, Knob::capOf(bb), ks, st.knob);
             ks++;
         } else if (auto *bt = dynamic_cast<Btn *>(c)) {
-            rvart::buttonBody(g, bb.withTrimmedTop(9.0f).reduced(2.0f, 0.0f), 1, false, ks++);
+            rvart::buttonBody(g, bb.withTrimmedTop(BTN_TOP).reduced(2.0f, 0.0f), 1, false, ks++);
             ignoreUnused(bt);
         }
     }
