@@ -2,6 +2,7 @@
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "DonorArt.h"
 #include "BinaryData.h"
+#include "Render.h"
 #include <cmath>
 #include <mutex>
 #include <vector>
@@ -15,7 +16,7 @@ const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5"
 /* whose knobs: the lab's own parts wear PROBLEM 6's */
 const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "K37", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
 /* each donor's knob travel (degrees, end to end) */
-const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
+const float SWEEP[NART] = {275, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 275, 300, 300, 300, 275};
 /* how old each donor's knobs look in the lab (1: decades of it; HEXENKESSEL's were photographed worn already) */
 const float AGE[NART] = {0.8f, 0.8f, 0.8f, 0.72f, 0.8f, 0.8f, 0.72f, 0.8f, 0.72f, 0.64f, 0.3f, 0.72f, 1.5f, 0.7f, 0.8f, 0.85f, 1.0f};
 
@@ -266,13 +267,48 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
     return out;
 }
 
+/* PROBLEM 6 / REEVES knobs drawn the way the REEVES panel draws them (seen from above, as the other donors' knobs
+   are), into a strip of `nf` frames like the photographed ones; `mask` gets the knob's outline */
+static juce::Image drawnStrip(int fs, int nf, int seed, juce::Image &mask)
+{
+    const int up = 2, F = fs * up;
+    juce::Image out(juce::Image::RGB, fs * nf, fs, true);
+    juce::Image one(juce::Image::ARGB, F, F, true);
+    const bool hq = rvart::isHQ();
+    rvart::setHQ(false);   /* (drawn at twice the size and scaled down: the fine rings come clean without HQ's nine samples) */
+    /* the knob's cap in its frame as the photo strips hold it (the body fills 0.9 of the place, the cap 0.8) */
+    const auto cap = juce::Rectangle<float>((float)F, (float)F).withSizeKeepingCentre((float)F * 0.56f, (float)F * 0.56f);   /* (small in its frame: room for its shadow; drawn 1.37x) */
+    for (int f = 0; f < nf; f++) {
+        one.clear(one.getBounds());
+        {
+            juce::Graphics g(one);
+            rvart::knobBody(g, cap, seed, rvart::BLACK);
+            rvart::knobPointer(g, cap, (float)f / (float)(nf - 1), 2.4f / juce::MathConstants<float>::pi, rvart::BLACK, seed);
+        }
+        auto small = one.rescaled(fs, fs, juce::Graphics::highResamplingQuality);
+        if (f == 0) {
+            mask = juce::Image(juce::Image::RGB, fs, fs, true);
+            juce::Image::BitmapData sb(small, juce::Image::BitmapData::readOnly), mb(mask, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < fs; y++)
+                for (int x = 0; x < fs; x++) {
+                    const auto a = sb.getPixelColour(x, y).getAlpha();
+                    mb.setPixelColour(x, y, juce::Colour(a, a, a));
+                }
+        }
+        juce::Graphics go(out);
+        go.drawImageAt(small, f * fs, 0);
+    }
+    rvart::setHQ(hq);
+    return out;
+}
+
 struct Store {
     struct Art {
         bool loaded = false;
         juce::Image surf, big, k[4];
         int nk = 0;
         bool cut = false;            /* (its knobs cut out to their outline: they need their own shadow)*/
-        float cutScale = 1.0f, cutDy = 0.0f;   /* (and fill their place: how much bigger, how far down) */
+        float cutScale = 1.0f, cutDy = 0.0f, drawScale = 1.0f;   /* (and fill their place: how much bigger, how far down) */
         juce::Colour mean{0xff2a2c2f};
     } art[NART];
     juce::Image grime, skins[18];
@@ -306,6 +342,16 @@ struct Store {
                     a.cutDy = (0.5f - mid) * a.cutScale;
                 }
             }
+            if (kn == "P6") {   /* (PROBLEM 6's photographed knobs were shot from the side: drawn from above instead) */
+                a.big = {};
+                a.cut = false;
+                a.drawScale = 1.37f;
+                for (int i = 0; i < 3; i++) {
+                    juce::Image mk;
+                    auto im = drawnStrip(128, 33, id * 17 + i * 5 + 3, mk);
+                    a.k[a.nk++] = strip(im, mk, age, sw, id * 31 + i * 7 + 3, 0.2f);
+                }
+            } else
             for (int i = 0; i < 4; i++)
                 if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
                     a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"), age, sw, id * 31 + i * 7 + 3, kn == "K37" ? 0.42f : 0.2f);   /* (KONSEQUENT's small knobs photographed near-black: lifted to sit with its big one) */
@@ -474,7 +520,7 @@ bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int 
     const float step = juce::degreesToRadians(SWEEP[juce::jlimit(0, NART - 1, id)]) / (float)(n - 1);
     const float rot = (fpos - (float)i) * step + twist;
     auto frame = strip.getClippedImage({i * fs, 0, fs, fs});
-    float s = r.getWidth() / (float)fs;
+    float s = r.getWidth() / (float)fs * a.drawScale;
     if (a.cut) {
         /* a cut-out knob fills its place: its frame holds room round it (cap near the top, the foot low) */
         s *= a.cutScale;
