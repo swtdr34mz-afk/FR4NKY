@@ -75,6 +75,9 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     juce::ScopedNoDenormals nd;
     for (int p = 0; p < NP; p++)
         engine.setParam(p, raw[(size_t)p]->load());
+    if (auto *ph = getPlayHead())   /* (the host's tempo: the drones that run in time, COLLAPSE's pattern) */
+        if (auto pos = ph->getPosition())
+            engine.stage2.tempo(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), pos->getIsPlaying());
     const int n = buffer.getNumSamples();
     float *L = buffer.getWritePointer(0), *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     std::vector<float> scratch;

@@ -370,6 +370,8 @@ String labelOf(const Panel &pn, const CDef &c)
         String w = waveLabel(osrc);
         return w + (c.param == O_WAVE_A ? " A" : " B");
     }
+    if ((c.param == DR_TONE || c.param == DR_MOTION) && (int)pn.proc.value(DR_SRC) == DR_COLLAPSE)
+        return c.param == DR_TONE ? "MASS" : "MUTATE";   /* (COLLAPSE's own names) */
     if (c.param == RV_MORPH) {
         int rv = (int)pn.proc.value(RV_SRC);
         return rv == 1 ? "SIZE" : rv == 2 ? "BRIGHT" : "MORPH";
@@ -1170,6 +1172,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
             return donor(S_SOL);
         if (d == DR_FIKH)
             return mk(steelT, steelB, legend, 0xffff2a2a, glass, rvart::BLACK, 1, "FIKH-ST", dart::FK);
+        if (d == DR_COLLAPSE)   /* (its acid green on old metal) */
+            return mk(0xff2a3330, 0xff1a201e, legend, 0xff7dff3a, glass, rvart::BLACK, 1, "COLLAPSE", dart::FK);
         return mk(steelT, steelB, legend, 0xff35e0ff, glass, rvart::BLACK, 1, "DROHNE", dart::DRO);
     }
     case M_PL: return donor(S_SOL);

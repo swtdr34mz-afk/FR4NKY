@@ -5,6 +5,7 @@
 #include "dro/drohne.h"
 #include "sol/solaris.h"
 #include "fikh/FikhEngine.h"
+#include "col/ColDrone.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -21,7 +22,7 @@ const int SOL_GATE[6] = {sol::D1_GATE, sol::D2_GATE, sol::D3_GATE, sol::D4_GATE,
 const int SOL_TONE[4] = {sol::D1_TONE, sol::D2_TONE, sol::D4_TONE, sol::D5_TONE};
 const int SOL_SWIRL[4] = {sol::D1_SWIRL, sol::D2_SWIRL, sol::D4_SWIRL, sol::D5_SWIRL};
 /* how loud each donor comes out at its own volume: brought to about the voices' level */
-constexpr float GAIN_DRO = 0.55f, GAIN_SOL = 0.6f, GAIN_FIKH = 0.8f, GAIN_PLATES = 0.6f;
+constexpr float GAIN_DRO = 0.55f, GAIN_SOL = 0.6f, GAIN_FIKH = 0.8f, GAIN_COL = 0.5f, GAIN_PLATES = 0.6f;
 } // namespace
 
 struct Stage2::Impl {
@@ -30,6 +31,8 @@ struct Stage2::Impl {
     dro::Engine drohne;
     sol::Engine solDrone, plates;
     FikhEngine fikh;
+    ColDrone col;
+    double bpm = 120.0;
     std::vector<float> bl, br;
 
     /* what the drone runs now */
@@ -52,6 +55,7 @@ struct Stage2::Impl {
         solDrone.allNotesOff();
         fikh.allOff();
         fikhNote = -1;
+        col.allOff();
         const int n = droneProgCount(s);
         const int k = ((p % n) + n) % n;
         if (s == DR_DROHNE) {
@@ -75,7 +79,8 @@ struct Stage2::Impl {
             std::copy(pv, pv + FK_NP, base);
             fikh.algo(k);
             fikh.params(pv);
-        }
+        } else if (s == DR_COLLAPSE)
+            col.program(k);
         src = s;
         prog = p;
         run = false;
@@ -123,7 +128,8 @@ struct Stage2::Impl {
                 fikh.noteOff(fikhNote);
                 fikhNote = -1;
             }
-        }
+        } else if (src == DR_COLLAPSE)
+            col.set(run, pitch, tone, motion, bpm);
     }
 };
 
@@ -145,6 +151,7 @@ void Stage2::prepare(double sampleRate, int maxBlock)
     d->plates.prepare(sampleRate);
     d->fikh.setSampleRate(sampleRate);
     d->fikh.reset();
+    d->col.prepare(sampleRate);
     d->bl.assign((size_t)d->maxBlock, 0.0f);
     d->br.assign((size_t)d->maxBlock, 0.0f);
     /* the plates' engine: only its VCOs, played by the plates; every drone silent */
@@ -212,6 +219,7 @@ void Stage2::allOff()
     d->plates.allNotesOff();
     d->fikh.allOff();
     d->fikhNote = -1;
+    d->col.allOff();
 }
 
 void Stage2::tempo(double bpm, double ppq, bool playing)
@@ -220,6 +228,8 @@ void Stage2::tempo(double bpm, double ppq, bool playing)
     d->drohne.position(ppq, playing);
     d->solDrone.tempo(bpm);
     d->solDrone.position(ppq, playing);
+    if (bpm > 0.0)
+        d->bpm = bpm;
 }
 
 void Stage2::render(float *L, float *R, int n)
@@ -240,6 +250,8 @@ void Stage2::render(float *L, float *R, int n)
                 x.solDrone.render(x.bl.data(), x.br.data(), m), g = GAIN_SOL;
             else if (x.src == DR_FIKH)
                 x.fikh.render(x.bl.data(), x.br.data(), m), g = GAIN_FIKH;
+            else if (x.src == DR_COLLAPSE)
+                x.col.render(x.bl.data(), x.br.data(), m), g = GAIN_COL;
             const float k = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
             const float kc = 1.0f - std::exp(-1.0f / (0.12f * (float)x.sr));   /* (the cutoff's glide: ~120 ms) */
             const float nyq = 0.45f * (float)x.sr;

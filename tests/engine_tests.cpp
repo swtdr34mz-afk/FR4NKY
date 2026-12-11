@@ -364,7 +364,7 @@ int main()
     {
         for (int k = 0; k < NP; k++)
             e.setParam(k, info(k).def);
-        for (int src = DR_DROHNE; src <= DR_FIKH; src++)
+        for (int src = DR_DROHNE; src <= DR_COLLAPSE; src++)
             for (int p = 0; p < droneProgCount(src); p++) {
                 e.setParam(DR_SRC, (float)src);
                 e.setParam(DR_PROG, (float)p);
