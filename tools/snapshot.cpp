@@ -48,6 +48,8 @@ int main(int argc, char **argv)
         }
         for (int i = 0; i < fk::Loot::N; i++)
             std::printf("%2d %-40s %-28s %s\n", i, fk::Loot::prize(i).part, fk::Loot::prize(i).how, loot->progress(i).toRawUTF8());
+        for (int i = 0; i < fk::presetCount(); i++)
+            std::printf("preset %2d %-22s %s\n", i, fk::preset(i).name, proc.presetNeeds(i).toRawUTF8());
         return 0;
     }
     if (std::getenv("FR4NKY_SHARE")) {   /* SHARE's two files */

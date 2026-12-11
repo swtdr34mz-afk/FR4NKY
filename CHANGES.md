@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Factory monsters as loot: INIT and three presets open in a fresh lab, one more with every second part you unlock (the preset menu says how far).
 - No work at all while nothing sounds: after a few silent seconds FR4NKY sleeps until a note, a knob or the transport moves.
 - The lab lamp: a warm, green-cast light over the panel, its reflection broken by the worn metal; the knobs catch it too
 - Every donor's knobs aged to the lab: dulled gloss, yellowed plastic, grime in the grooves, rust and verdigris specks, scratches, each knob its own years

@@ -313,12 +313,26 @@ bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &wh
     return true;
 }
 
+/* the factory monsters: INIT and the first three open in a fresh lab, one more with every second part unlocked
+   (empty: open; else what is still missing) */
+int Fr4nkyProcessor::presetPartsNeeded(int i) { return i < OPEN_PRESETS ? 0 : (i - OPEN_PRESETS + 1) * 2; }
+juce::String Fr4nkyProcessor::presetNeeds(int i) const
+{
+    juce::SharedResourcePointer<fk::Loot> loot;
+    const int more = presetPartsNeeded(i) - loot->wonCount();
+    return more <= 0 ? juce::String() : "unlock " + juce::String(more) + " more part" + (more > 1 ? "s" : "");
+}
+
 void Fr4nkyProcessor::stepPreset(int d)
 {
     auto users = userPresets();
     const int nf = presetCount(), total = nf + users.size();
     int at = userIndex >= 0 ? nf + userIndex : currentProgram;
-    at = ((at + d) % total + total) % total;
+    for (int k = 0; k < total; k++) {   /* (past the locked ones) */
+        at = ((at + d) % total + total) % total;
+        if (at >= nf || presetNeeds(at).isEmpty())
+            break;
+    }
     if (at < nf)
         loadFactory(at);
     else

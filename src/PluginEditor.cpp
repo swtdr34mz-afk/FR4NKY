@@ -1058,8 +1058,10 @@ private:
     {
         PopupMenu m, f, u;
         m.setLookAndFeel(&getLookAndFeel());
-        for (int i = 0; i < presetCount(); i++)
-            f.addItem(1 + i, preset(i).name);
+        for (int i = 0; i < presetCount(); i++) {   /* (a monster built from parts still locked: locked too, and it says why) */
+            const auto need = pn.proc.presetNeeds(i);
+            f.addItem(1 + i, need.isEmpty() ? String(preset(i).name) : String(preset(i).name) + "   - LOCKED: " + need, need.isEmpty());
+        }
         auto users = pn.proc.userPresets();
         for (int i = 0; i < users.size(); i++)
             u.addItem(1000 + i, users[i].getFileNameWithoutExtension());
@@ -2125,8 +2127,13 @@ void Fr4nkyPanel::timerCallback()
         } else if (lootAt <= 0.0)
             lootAt = now;
         for (int i : loot->takeNew())
-            if (auto *b = dynamic_cast<UnlockBanner *>(banner))
-                b->show(fk::Loot::prize(i).part, fk::Loot::prize(i).how);
+            if (auto *b = dynamic_cast<UnlockBanner *>(banner)) {
+                String how = fk::Loot::prize(i).how;
+                for (int p = Fr4nkyProcessor::OPEN_PRESETS; p < presetCount(); p++)   /* (it freed a factory monster too) */
+                    if (Fr4nkyProcessor::presetPartsNeeded(p) == loot->wonCount())
+                        how += "  +  preset " + String(preset(p).name).toUpperCase();
+                b->show(fk::Loot::prize(i).part, how);
+            }
     }
     /* a slot's donor changed (or a choice the drawing follows): the panel drawn again, the controls the part doesn't
      * have hidden */

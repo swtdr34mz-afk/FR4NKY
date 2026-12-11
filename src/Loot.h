@@ -53,6 +53,13 @@ public:
         return i >= 0 && !has(i);
     }
     bool has(int i) const { return (won & (1u << i)) != 0; }
+    int wonCount() const
+    {
+        int n = 0;
+        for (int i = 0; i < N; i++)
+            n += has(i) ? 1 : 0;
+        return n;
+    }
     juce::String progress(int i) const
     {
         const auto &p = prize(i);

@@ -53,6 +53,9 @@ public:
     juce::File userPresetDir() const;
     juce::Array<juce::File> userPresets() const;
     void loadFactory(int i);
+    juce::String presetNeeds(int i) const;
+    static int presetPartsNeeded(int i);
+    static constexpr int OPEN_PRESETS = 4;   /* (INIT and the first three)*/
     bool loadUser(const juce::File &f);
     bool saveUser(const juce::String &name);
     /* SHARE: the patch and the last 10 seconds of what it played, as two files in a folder of their own (for the
