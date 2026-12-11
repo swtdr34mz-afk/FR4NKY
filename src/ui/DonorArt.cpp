@@ -51,7 +51,7 @@ static float fbm(float x, float y, int s)
 }
 struct AgeLayer {   /* per pixel of a frame, in the knob's frame: how much grime, a colour to lay over, how strongly */
     int fs = 0;
-    std::vector<float> grime, mark, mr, mg, mb, scratch;
+    std::vector<float> grime, mark, mr, mg, mb, scratch, hair, dust, smudge;
 };
 static AgeLayer ageLayer(int fs, int seed)
 {
@@ -59,6 +59,7 @@ static AgeLayer ageLayer(int fs, int seed)
     L.fs = fs;
     const size_t n = (size_t)(fs * fs);
     L.grime.assign(n, 0.0f), L.mark.assign(n, 0.0f), L.mr.assign(n, 0.0f), L.mg.assign(n, 0.0f), L.mb.assign(n, 0.0f), L.scratch.assign(n, 0.0f);
+    L.hair.assign(n, 0.0f), L.dust.assign(n, 0.0f), L.smudge.assign(n, 0.0f);
     juce::Random rnd(seed * 92821 + 7);
     const float sc = 64.0f / (float)fs;   /* (the same wear whatever the strip's size) */
     for (int y = 0; y < fs; y++)
@@ -77,11 +78,46 @@ static AgeLayer ageLayer(int fs, int seed)
                 L.mr[i] = rust ? 0.42f : 0.27f, L.mg[i] = rust ? 0.24f : 0.38f, L.mb[i] = rust ? 0.11f : 0.30f;
             }
         }
-    /* a few scratches: thin bright lines across the cap */
-    const int ns = 2 + rnd.nextInt(4);
+    /* hairlines: dozens of fine concentric swirl marks, like years of turning under fingers and rags */
+    const int nh = 40 + rnd.nextInt(40);
+    for (int k = 0; k < nh; k++) {
+        const float rad = (0.08f + 0.36f * rnd.nextFloat()) * (float)fs, a0 = rnd.nextFloat() * 6.2832f, al = 0.15f + 0.7f * rnd.nextFloat();
+        const float in = 0.12f + 0.3f * rnd.nextFloat(), drift = (rnd.nextFloat() - 0.5f) * 0.12f * rad;
+        for (float a = 0; a < al; a += 0.5f / rad) {
+            const float rr2 = rad + drift * a / al;
+            const float px = 0.5f * (float)fs + std::cos(a0 + a) * rr2, py = 0.5f * (float)fs + std::sin(a0 + a) * rr2;
+            const int ix = (int)px, iy = (int)py;
+            if (ix >= 0 && iy >= 0 && ix < fs && iy < fs) {
+                const float fade = std::sin(a / al * 3.14159f);
+                L.hair[(size_t)(iy * fs + ix)] = juce::jmax(L.hair[(size_t)(iy * fs + ix)], in * fade);
+            }
+        }
+    }
+    /* dust: single specks and tiny clumps (they settle in the grooves; the use weights them by the relief) */
+    for (int y = 0; y < fs; y++)
+        for (int x = 0; x < fs; x++) {
+            const float h = hash2(x, y, seed + 41), cl = vnoise((float)x * 0.25f, (float)y * 0.25f, seed + 43);
+            if (h > 0.992f - 0.012f * cl)
+                L.dust[(size_t)(y * fs + x)] = 0.4f + 0.6f * hash2(x, y, seed + 47);
+        }
+    /* a thumb's smudge: an oily haze on one side of the cap, soft-edged, with faint ridges */
+    {
+        const float sx = (0.3f + 0.4f * rnd.nextFloat()) * (float)fs, sy = (0.3f + 0.4f * rnd.nextFloat()) * (float)fs;
+        const float sr = (0.14f + 0.1f * rnd.nextFloat()) * (float)fs, st = 0.4f + 0.6f * rnd.nextFloat();
+        for (int y = 0; y < fs; y++)
+            for (int x = 0; x < fs; x++) {
+                const float dx = ((float)x - sx) / sr, dy = ((float)y - sy) / (sr * 0.75f), d = std::sqrt(dx * dx + dy * dy);
+                if (d < 1.0f) {
+                    const float ridge = 0.6f + 0.4f * std::sin(d * sr * 1.9f);
+                    L.smudge[(size_t)(y * fs + x)] = st * (1.0f - d * d) * ridge;
+                }
+            }
+    }
+    /* a few deeper scratches: thin lines across the cap */
+    const int ns = 1 + rnd.nextInt(3);
     for (int k = 0; k < ns; k++) {
         float x0 = (0.2f + 0.6f * rnd.nextFloat()) * (float)fs, y0 = (0.2f + 0.6f * rnd.nextFloat()) * (float)fs;
-        const float ang = rnd.nextFloat() * 6.2832f, len = (0.08f + 0.25f * rnd.nextFloat()) * (float)fs, bright = 0.25f + 0.5f * rnd.nextFloat();
+        const float ang = rnd.nextFloat() * 6.2832f, len = (0.06f + 0.2f * rnd.nextFloat()) * (float)fs, bright = 0.2f + 0.35f * rnd.nextFloat();
         for (float t = 0; t < len; t += 0.35f) {
             const float bend = std::sin(t / len * 3.0f) * 0.04f * len;
             const int px = (int)(x0 + std::cos(ang) * t - std::sin(ang) * bend), py = (int)(y0 + std::sin(ang) * t + std::cos(ang) * bend);
@@ -161,39 +197,46 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
                 const size_t i = (size_t)(ly * fs + lx), j = (size_t)(y * W + x);
                 const float rr = std::sqrt(lxf * lxf + lyf * lyf) / (0.5f * (float)fs);
                 const float L = lum[j];
-                const float cav = juce::jlimit(0.0f, 1.0f, (blurS[j] - L) * 5.0f + (blurL[j] - L) * 3.5f);   /* grooves */
-                const float crown = juce::jlimit(0.0f, 1.0f, (L - blurL[j]) * 5.0f);                       /* crowns, edges */
-                const float grain = 0.55f + 0.9f * vnoise((float)lx * 0.9f, (float)ly * 0.9f, seed + 21);   /* dirt is granular */
-                /* the gloss worn: highlights broken up (not just pulled down), the coat a little faded */
-                const float hl = L > 0.6f ? (L - 0.6f) * (0.35f + 0.65f * (1.0f - al.grime[i])) * age : 0.0f;
-                r -= hl * 0.55f, g -= hl * 0.55f, b -= hl * 0.55f;
-                const float de = 0.2f * age;
+                const float cav = juce::jlimit(0.0f, 1.0f, (blurS[j] - L) * 6.0f + (blurL[j] - L) * 1.5f);   /* grooves */
+                const float crown = juce::jlimit(0.0f, 1.0f, (L - blurS[j]) * 6.0f);                       /* ridge tops */
+                /* dirt is particles, not a tone: clumpy speckle, only where there is a groove to hold it */
+                const float sp = hash2(lx, ly, seed + 21), clump = vnoise((float)lx * 0.45f, (float)ly * 0.45f, seed + 23);
+                const float speck = juce::jlimit(0.0f, 1.0f, (clump * 0.8f + sp * 0.5f - 0.55f) * 2.5f);
+                const float gr = juce::jlimit(0.0f, 0.75f, (cav * (0.35f + 0.65f * speck) + al.grime[i] * speck * 0.3f) * age);
+                r += (0.10f - r) * gr * 0.6f, g += (0.08f - g) * gr * 0.6f, b += (0.05f - b) * gr * 0.6f;
+                /* the coat a little faded, the highlights a touch dulled where grime has been */
+                const float de = 0.12f * age;
                 r += (L - r) * de, g += (L - g) * de, b += (L - b) * de;
-                /* grime: black-brown deep in the grooves, granular blotches over the cap, thicker toward the skirt */
-                const float gr = juce::jlimit(0.0f, 1.0f, (cav * 0.95f + al.grime[i] * 0.55f) * grain * age);
-                r += (0.07f - r) * gr * 0.85f, g += (0.055f - g) * gr * 0.85f, b += (0.035f - b) * gr * 0.85f;
-                /* a patina tint only where the grime lies thin (old lacquer gone amber) */
-                const float am = juce::jlimit(0.0f, 1.0f, al.grime[i] * 1.4f) * (1.0f - gr) * 0.22f * age;
-                r += (r * 1.05f - r) * am, g += (g * 0.92f - g) * am, b += (b * 0.7f - b) * am;
-                /* crowns and edges polished by fingers: brighter, a little more contrast */
-                const float pol = crown * (0.25f + 0.6f * (1.0f - al.grime[i])) * age * 0.55f;
-                r += (1.0f - r) * pol * 0.45f, g += (1.0f - g) * pol * 0.45f, b += (0.95f - b) * pol * 0.45f;
-                /* the skirt's rim chipped: bright worn metal in ragged streaks */
-                if (rr > 0.8f && rr < 0.99f) {
-                    const float ch = juce::jlimit(0.0f, 1.0f, (vnoise(std::atan2(lyf, lxf) * 9.0f, rr * 6.0f, seed + 31) - 0.62f) * 4.0f) * age;
-                    r += (0.72f - r) * ch * 0.7f, g += (0.70f - g) * ch * 0.7f, b += (0.64f - b) * ch * 0.7f;
+                const float hl = L > 0.65f ? (L - 0.65f) * al.grime[i] * 0.5f * age : 0.0f;
+                r -= hl, g -= hl, b -= hl;
+                /* old lacquer gone faintly amber in patches */
+                const float am = juce::jlimit(0.0f, 1.0f, al.grime[i] * 1.2f) * 0.12f * age;
+                r += (r * 1.04f - r) * am, g += (g * 0.95f - g) * am, b += (b * 0.8f - b) * am;
+                /* an oily thumb smudge: blacks lifted a hair, highlights softened */
+                const float sm = al.smudge[i] * 0.16f * age;
+                r += ((0.5f + 0.5f * r) * 0.75f - r) * sm, g += ((0.5f + 0.5f * g) * 0.75f - g) * sm, b += ((0.5f + 0.5f * b) * 0.72f - b) * sm;
+                /* ridge tops rubbed bright, only a little */
+                const float pol = crown * 0.18f * age;
+                r += (0.85f - r) * pol, g += (0.84f - g) * pol, b += (0.8f - b) * pol;
+                /* hairline swirl marks catching the light */
+                const float hr = al.hair[i] * age * (0.6f + 0.4f * (1.0f - cav));
+                r += (0.82f - r) * hr, g += (0.81f - g) * hr, b += (0.78f - b) * hr;
+                /* the skirt's outer edge chipped in small spots */
+                if (rr > 0.86f && rr < 0.98f) {
+                    const float ch = juce::jlimit(0.0f, 1.0f, (vnoise(std::atan2(lyf, lxf) * 22.0f, rr * 14.0f, seed + 31) - 0.72f) * 5.0f) * age;
+                    r += (0.62f - r) * ch * 0.55f, g += (0.6f - g) * ch * 0.55f, b += (0.56f - b) * ch * 0.55f;
                 }
-                /* rust and verdigris pits: a dark core, a coloured halo */
-                const float mk = al.mark[i] * age;
-                r += (al.mr[i] * 0.55f - r) * mk, g += (al.mg[i] * 0.55f - g) * mk, b += (al.mb[i] * 0.55f - b) * mk;
-                /* scratches: a dark cut with a bright lip beside it */
+                /* rust and verdigris pits */
+                const float mk = al.mark[i] * age * 0.7f;
+                r += (al.mr[i] * 0.6f - r) * mk, g += (al.mg[i] * 0.6f - g) * mk, b += (al.mb[i] * 0.6f - b) * mk;
+                /* deeper scratches: a fine dark cut with a lighter lip */
                 const float sc2 = al.scratch[i] * age;
                 const float lip = al.scratch[(size_t)(juce::jlimit(0, fs - 1, ly - 1) * fs + lx)] * age;
-                r *= 1.0f - sc2 * 0.45f, g *= 1.0f - sc2 * 0.45f, b *= 1.0f - sc2 * 0.45f;
-                r += (0.9f - r) * lip * (1.0f - sc2) * 0.6f, g += (0.88f - g) * lip * (1.0f - sc2) * 0.6f, b += (0.82f - b) * lip * (1.0f - sc2) * 0.6f;
-                /* local contrast back up (the photo reads harder, like a worn object under one lamp) */
-                const float lc = (L - blurL[j]) * 0.3f * age;
-                r += lc, g += lc, b += lc;
+                r *= 1.0f - sc2 * 0.3f, g *= 1.0f - sc2 * 0.3f, b *= 1.0f - sc2 * 0.3f;
+                r += (0.8f - r) * lip * (1.0f - sc2) * 0.35f, g += (0.78f - g) * lip * (1.0f - sc2) * 0.35f, b += (0.74f - b) * lip * (1.0f - sc2) * 0.35f;
+                /* dust specks: pale grey, mostly in the grooves and on the skirt */
+                const float du = al.dust[i] * age * (0.35f + 0.65f * juce::jmax(cav, juce::jlimit(0.0f, 1.0f, (rr - 0.6f) * 3.0f))) * 0.55f;
+                r += (0.66f - r) * du, g += (0.64f - g) * du, b += (0.6f - b) * du;
             }
             juce::PixelARGB q(255, (juce::uint8)juce::jlimit(0, 255, (int)(r * 255.0f)), (juce::uint8)juce::jlimit(0, 255, (int)(g * 255.0f)),
                               (juce::uint8)juce::jlimit(0, 255, (int)(b * 255.0f)));
