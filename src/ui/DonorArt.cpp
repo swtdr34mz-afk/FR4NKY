@@ -116,12 +116,38 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
             mask[(size_t)(y * fs + x)] = (juce::uint8)std::lround(a * 255.0f);
         }
     juce::Image::BitmapData bd(out, juce::Image::BitmapData::readWrite);
-    const int nf = juce::jmax(1, bd.width / fs);
+    const int nf = juce::jmax(1, bd.width / fs), W = bd.width, H = bd.height;
     AgeLayer al;
-    if (age > 0.0f)
+    std::vector<float> lum, blurS, blurL;
+    if (age > 0.0f) {
         al = ageLayer(fs, seed);
-    for (int y = 0; y < bd.height; y++)
-        for (int x = 0; x < bd.width; x++) {
+        /* the photo's own relief: a pixel darker than its surroundings is a groove (grime settles there), lighter is
+           a crown or an edge (fingers polish it, paint chips off it) */
+        lum.resize((size_t)(W * H));
+        for (int y = 0; y < H; y++)
+            for (int x = 0; x < W; x++) {
+                auto *p = (juce::PixelARGB *)bd.getPixelPointer(x, y);
+                lum[(size_t)(y * W + x)] = (0.3f * p->getRed() + 0.59f * p->getGreen() + 0.11f * p->getBlue()) / 255.0f;
+            }
+        auto boxBlur = [&](int rad) {
+            std::vector<double> sat((size_t)((W + 1) * (H + 1)), 0.0);
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                    sat[(size_t)((y + 1) * (W + 1) + x + 1)] = lum[(size_t)(y * W + x)] + sat[(size_t)(y * (W + 1) + x + 1)] + sat[(size_t)((y + 1) * (W + 1) + x)] - sat[(size_t)(y * (W + 1) + x)];
+            std::vector<float> o((size_t)(W * H));
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++) {
+                    const int f0 = (x / fs) * fs, x0 = juce::jmax(f0, x - rad), x1 = juce::jmin(f0 + fs - 1, x + rad), y0 = juce::jmax(0, y - rad), y1 = juce::jmin(H - 1, y + rad);
+                    const double sum = sat[(size_t)((y1 + 1) * (W + 1) + x1 + 1)] - sat[(size_t)(y0 * (W + 1) + x1 + 1)] - sat[(size_t)((y1 + 1) * (W + 1) + x0)] + sat[(size_t)(y0 * (W + 1) + x0)];
+                    o[(size_t)(y * W + x)] = (float)(sum / (double)((x1 - x0 + 1) * (y1 - y0 + 1)));
+                }
+            return o;
+        };
+        blurS = boxBlur(juce::jmax(1, fs / 48));
+        blurL = boxBlur(juce::jmax(2, fs / 14));
+    }
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
             auto *p = (juce::PixelARGB *)bd.getPixelPointer(x, y);
             const juce::uint8 m = mask[(size_t)(y * fs + x % fs)];
             float r = p->getRed() / 255.0f, g = p->getGreen() / 255.0f, b = p->getBlue() / 255.0f;
@@ -130,28 +156,44 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
                 const int f = x / fs;
                 const float ang = -juce::degreesToRadians(sweep) * ((float)f / (float)juce::jmax(1, nf - 1) - 0.5f);
                 const float cx = (float)(x % fs) + 0.5f - 0.5f * (float)fs, cy = (float)y + 0.5f - 0.5f * (float)fs;
-                const int lx = juce::jlimit(0, fs - 1, (int)(cx * std::cos(ang) - cy * std::sin(ang) + 0.5f * (float)fs));
-                const int ly = juce::jlimit(0, fs - 1, (int)(cx * std::sin(ang) + cy * std::cos(ang) + 0.5f * (float)fs));
-                const size_t i = (size_t)(ly * fs + lx);
-                const float L = 0.3f * r + 0.59f * g + 0.11f * b;
-                /* gloss worn dull (the highlights pulled down), the colour faded, the plastic and the chrome gone yellow */
-                const float comp = [&](float c) { return c > 0.62f ? 0.62f + (c - 0.62f) * (1.0f - 0.55f * age) : c; }(L) - L;
-                r += comp, g += comp, b += comp;
-                const float de = 0.38f * age;
+                const float lxf = cx * std::cos(ang) - cy * std::sin(ang), lyf = cx * std::sin(ang) + cy * std::cos(ang);
+                const int lx = juce::jlimit(0, fs - 1, (int)(lxf + 0.5f * (float)fs)), ly = juce::jlimit(0, fs - 1, (int)(lyf + 0.5f * (float)fs));
+                const size_t i = (size_t)(ly * fs + lx), j = (size_t)(y * W + x);
+                const float rr = std::sqrt(lxf * lxf + lyf * lyf) / (0.5f * (float)fs);
+                const float L = lum[j];
+                const float cav = juce::jlimit(0.0f, 1.0f, (blurS[j] - L) * 5.0f + (blurL[j] - L) * 3.5f);   /* grooves */
+                const float crown = juce::jlimit(0.0f, 1.0f, (L - blurL[j]) * 5.0f);                       /* crowns, edges */
+                const float grain = 0.55f + 0.9f * vnoise((float)lx * 0.9f, (float)ly * 0.9f, seed + 21);   /* dirt is granular */
+                /* the gloss worn: highlights broken up (not just pulled down), the coat a little faded */
+                const float hl = L > 0.6f ? (L - 0.6f) * (0.35f + 0.65f * (1.0f - al.grime[i])) * age : 0.0f;
+                r -= hl * 0.55f, g -= hl * 0.55f, b -= hl * 0.55f;
+                const float de = 0.2f * age;
                 r += (L - r) * de, g += (L - g) * de, b += (L - b) * de;
-                /* yellowing and tarnish come in patches, not as one coat */
-                const float pt = 0.45f + 0.9f * al.grime[i];
-                r *= 1.0f - 0.02f * age * pt, g *= 1.0f - 0.045f * age * pt, b *= 1.0f - 0.11f * age * pt;
-                const float dull = 0.10f * age * pt;
-                r *= 1.0f - dull, g *= 1.0f - dull, b *= 1.0f - dull;
-                /* grime: in the grooves (the dark gets darker and browner) and in blotches */
-                const float gr = juce::jlimit(0.0f, 1.0f, (al.grime[i] + (1.0f - L) * (1.0f - L) * 0.45f) * age);
-                r += (0.16f - r) * gr * 0.55f, g += (0.13f - g) * gr * 0.55f, b += (0.08f - b) * gr * 0.55f;
-                /* rust and verdigris specks, a few bright scratches */
+                /* grime: black-brown deep in the grooves, granular blotches over the cap, thicker toward the skirt */
+                const float gr = juce::jlimit(0.0f, 1.0f, (cav * 0.95f + al.grime[i] * 0.55f) * grain * age);
+                r += (0.07f - r) * gr * 0.85f, g += (0.055f - g) * gr * 0.85f, b += (0.035f - b) * gr * 0.85f;
+                /* a patina tint only where the grime lies thin (old lacquer gone amber) */
+                const float am = juce::jlimit(0.0f, 1.0f, al.grime[i] * 1.4f) * (1.0f - gr) * 0.22f * age;
+                r += (r * 1.05f - r) * am, g += (g * 0.92f - g) * am, b += (b * 0.7f - b) * am;
+                /* crowns and edges polished by fingers: brighter, a little more contrast */
+                const float pol = crown * (0.25f + 0.6f * (1.0f - al.grime[i])) * age * 0.55f;
+                r += (1.0f - r) * pol * 0.45f, g += (1.0f - g) * pol * 0.45f, b += (0.95f - b) * pol * 0.45f;
+                /* the skirt's rim chipped: bright worn metal in ragged streaks */
+                if (rr > 0.8f && rr < 0.99f) {
+                    const float ch = juce::jlimit(0.0f, 1.0f, (vnoise(std::atan2(lyf, lxf) * 9.0f, rr * 6.0f, seed + 31) - 0.62f) * 4.0f) * age;
+                    r += (0.72f - r) * ch * 0.7f, g += (0.70f - g) * ch * 0.7f, b += (0.64f - b) * ch * 0.7f;
+                }
+                /* rust and verdigris pits: a dark core, a coloured halo */
                 const float mk = al.mark[i] * age;
-                r += (al.mr[i] - r) * mk, g += (al.mg[i] - g) * mk, b += (al.mb[i] - b) * mk;
-                const float sc2 = al.scratch[i] * age * 0.55f;
-                r += (0.78f - r) * sc2, g += (0.76f - g) * sc2, b += (0.70f - b) * sc2;
+                r += (al.mr[i] * 0.55f - r) * mk, g += (al.mg[i] * 0.55f - g) * mk, b += (al.mb[i] * 0.55f - b) * mk;
+                /* scratches: a dark cut with a bright lip beside it */
+                const float sc2 = al.scratch[i] * age;
+                const float lip = al.scratch[(size_t)(juce::jlimit(0, fs - 1, ly - 1) * fs + lx)] * age;
+                r *= 1.0f - sc2 * 0.45f, g *= 1.0f - sc2 * 0.45f, b *= 1.0f - sc2 * 0.45f;
+                r += (0.9f - r) * lip * (1.0f - sc2) * 0.6f, g += (0.88f - g) * lip * (1.0f - sc2) * 0.6f, b += (0.82f - b) * lip * (1.0f - sc2) * 0.6f;
+                /* local contrast back up (the photo reads harder, like a worn object under one lamp) */
+                const float lc = (L - blurL[j]) * 0.3f * age;
+                r += lc, g += lc, b += lc;
             }
             juce::PixelARGB q(255, (juce::uint8)juce::jlimit(0, 255, (int)(r * 255.0f)), (juce::uint8)juce::jlimit(0, 255, (int)(g * 255.0f)),
                               (juce::uint8)juce::jlimit(0, 255, (int)(b * 255.0f)));
