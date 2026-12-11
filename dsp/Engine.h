@@ -20,6 +20,9 @@
  * filters ported line by line into Engine.cpp). All calls from the audio thread. */
 #pragma once
 #include "HqHall.h"
+#include "sr/ShimmerRoom.h"
+#include "AnalogOut.h"
+#include "swtd_vcm.h"
 #include "Params.h"
 #include "tg/Dsp.h"
 #include "hy/Dsp.h"
@@ -87,6 +90,7 @@ private:
         float pvel = 0.0f, pdet = 0.0f, ppan = 0.0f, pug = 1.0f;
         float cutPrev = 0.0f;
         bool cutOk = false;
+        float drvPrev = -1.0f, drvNow = 0.0f;   /* DRIVE as this voice hears it: ramped over each chunk (no zipper) */
         int fsrc = -1, ftype = -1;
     };
     void start(Voice &v, int note, float vel, float det, float pan, float ug, int id);
@@ -97,7 +101,7 @@ private:
     void fxRender(float *L, float *R, int n);
 
     float P[NP];
-    Voice V[MAXV];
+    Voice V[MAXV + 1];                              /* (the last: LOW SPLIT's bass) */
     float sr = 44100.0f;
     const float *tab = nullptr;
     uint32_t ageN = 0, noiseSeed = 0x2545F491u, lfoSeed = 0x9E3779B9u, idN = 0;
@@ -107,6 +111,9 @@ private:
     int lastNote = -1;
     std::unique_ptr<pk::Fx> chorus, hall;
     HqHall hqHall;                               /* (PIPAPO's hall, made anew) */
+    AnalogOut analog;                            /* (the output stage) */
+    swtd_vcm_card_t vcm[MAXV] = {};
+    float vcmAmt = -1.0f;
     std::unique_ptr<f5::Effect> lofi, chorusF5;
     /* PROBLEM 6's chorus (its FX A): two bucket brigades swept by one triangle a quarter apart, their highs dulled,
      * crossed into the other side */
@@ -126,6 +133,8 @@ private:
     dn::Compressor comp;
     dn::DjFilter dj;
     tz_s *reverb = nullptr;
+    ShimmerRoom shimmer;                            /* (SCHALL&RAUM in the REVERB slot) */
+    float dlMixSm = 0.0f, sxMixSm = 0.0f;           /* (the mixes as heard: gliding to the knob) */
     int chWas = 0, rvWas = 0, rvEra = -1, lfWas = 0, dlWas = 0, sxWas = 0;
     std::vector<float> tL, tR;
 public:

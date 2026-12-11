@@ -34,3 +34,24 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Neu: DRONE CUTOFF, LFO-RETRIG, CHORUS-Slot mit PROBLEM 6 / F1VE, PIPAPO HALL neu (dsp/HqHall.h), LO-FI als Bandmaschine (dsp/f5/Fx.h lofi), YR-1998-Oszillatoren statt SCH1T (Engine.cpp case S_YR), SCH1T-Filter raus, CRUISE mit Moog-Knöpfen.
 - Offen: YR-1998 hat noch SCH1T-Optik als Platzhalter (eigene Panel-Art/Knöpfe aus dem YR-Repo greifen); PIPAPO-Chorus ohne Stereo; VU-Meter im Header; Bride Choir nutzte TIMEZONE CHROM (Glitches = gewollt).
 - tests: FR4NKY_PROBE="<Preset>" (+ FR4NKY_SET="i=v,...", FR4NKY_NOPLATES/ONLYPLATES) schreibt /tmp/probe.raw (Stereo, interleaved).
+
+## Stand 11.12.2026 nachts (PR #2, beta-1, 5ca608e)
+- Neu seit oben: Layouts von Hand (FILTER/CHORUS/PLATE/REVERB/LO-FI über geoOf), zerstörtes VU-Meter (Gauge in PluginEditor.cpp), 6 Presets gelöscht (10 übrig), VCM (dsp/swtd_vcm.h) + Analog-Ausgang mit EQ/Exciter (dsp/AnalogOut.h), Loot-System (src/Loot.h, Preise in PluginProcessor.cpp, Speicher userAppData/FR4NKY/lab.xml).
+- Loot-Stufen: 3 Teile → DROHNE, 2 Presets → K37-Filter, 5 Presets → YR-1998, 5 min am Patch → TIMEZONE, 10 min → FIKH-ST.
+- Beta-Post (Homepage beta.yml) zuletzt bei 05ae837; neue Stände brauchen einen grünen Lauf mit Mac (workflow_dispatch) – Mac/Linux nur auf Ansage starten.
+- Offen: YR-1998-Optik, PIPAPO-Chorus-Stereo, evtl. weitere Loot-Preise (SOLARIUM, P6/F1VE-Chorus, Skin).
+- Nächster Schritt: Tom testet den Windows-Build von 5ca608e; danach hold vom PR #2 nehmen, wenn er „raus“ sagt.
+
+## Stand 11.12.2026 vormittags (PR #3)
+- Dazu: Init Patch, P6-Chorus-Fix, CRUISE-Namen, Wertkasten-Redraw, Tooltips + ?-Knopf + Manual (homepage manuals/fr4nky, Worte in tools/manuals/content.py M['fr4nky']), ParamWatch, Strg-Klick-Werte, SHARE (Patch + 10 s WAV, oeffnet #user-patches), DRIVE/DL MIX/SX BLEND ohne Zipper, LOW SPLIT (GLOBAL oben rechts).
+- SwtdHelp.h: lokale Aenderung viewportOf() statt getViewport() (JUCE 8.0.9 hat kein getViewport) - beim naechsten swtd-common-Sync beachten.
+- Tests: FR4NKY_SWEEP / FR4NKY_SWEEP2 (jeder Regler tut etwas), FR4NKY_ZIP (jeder Regler ohne Zipper), FR4NKY_TIPS / FR4NKY_WATCH / FR4NKY_SHARE / FR4NKY_PERF im Shot-Tool.
+- Loot neu (11.12.): Start = P6 OSC, K37 FILTER, P6 CHORUS, PIPAPO HALL, DRUMFRUIT DRIVE; 14 Stufen in PluginProcessor.cpp prize(); Datei lab2.xml. Offen: 2-3 weitere Module als Belohnung (Vorschlaege an Tom).
+- Idee offen: COLLAPSE / MUTATE als DRONE-Spender.
+- COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
+- Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.
+
+## Naechster Schritt: Release Sonntag 13.12.2026 abends
+- Tom macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
+- Release-Ablauf: Windows-Build final, hold weg + Label mac, Mac gruen, mergen -> Auto-Release; Homepage-Karte (neu, Synths, 200-255 Zeichen, eigene Idee ohne "in the spirit of"), Manual-Knopf auf der Karte, gen_index.py fuer manuals/ (fr4nky schon in ORDER), Discord-Post (nur Neuheiten, kein Name).
+- Offene Ideen: Welcome-Card + 3 SIGNATURE-Presets nach dem Preset-Konzept (noch nicht gemacht: aktuell Init + 10 alte Presets).

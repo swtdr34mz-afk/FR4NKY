@@ -1,7 +1,40 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginProcessor.h"
+#include "Loot.h"
 #include "PluginEditor.h"
+
+/* the lab's loot (src/Loot.h): what unlocks what */
+const fk::Loot::Prize &fk::Loot::prize(int i)
+{
+    using L = fk::Loot;
+    /* the order they come in (easy first); OSC/FILTER choices: 0 PROBLEM 6, 1 TREEGONE, 2 PIPAPO, 3 KONSEQUENT 73,
+       4 DURST, 5 YR-1998 / F1VE, 6 SOLARIUM-23A / CRUISE, 7 DR34MLESS / MATRATZE */
+    static const Prize P[N] = {
+        {"POLY MOD + PROBLEM 6 FILTER", "change a part", L::SWAPS, 1, {{fk::PM_SRC, 1}, {fk::FLT_SRC, 0}, {-1, 0}}},
+        {"F1VE LO-FI", "save a preset", L::SAVED, 1, {{fk::LF_SRC, 1}, {-1, 0}}},
+        {"TREEGONE OSC + FILTER", "use every part you start with", L::STARTERS, 10, {{fk::OSC_SRC, 1}, {fk::FLT_SRC, 1}, {-1, 0}}},
+        {"CRUISE DELAY", "share a patch (SHARE)", L::SHARED, 1, {{fk::DL_SRC, 1}, {-1, 0}}},
+        {"DROHNE", "5 minutes in the lab", L::LAB_MIN, 5, {{fk::DR_SRC, fk::DR_DROHNE}, {-1, 0}}},
+        {"PIPAPO FILTER + CHORUS", "save 3 presets", L::SAVED, 3, {{fk::FLT_SRC, 2}, {fk::CH_SRC, 1}, {-1, 0}}},
+        {"F1VE MOD, FILTER, CHORUS + PLATE", "change parts 10 times", L::SWAPS, 10, {{fk::MOD_SRC, 1}, {fk::FLT_SRC, 5}, {fk::CH_SRC, 3}, {fk::RV_SRC, 2}}},
+        {"TIMEZONE", "5 minutes on one patch", L::PATCH_MIN, 5, {{fk::RV_SRC, 3}, {-1, 0}}},
+        {"KONSEQUENT 73 OSCILLATORS", "15 minutes in the lab", L::LAB_MIN, 15, {{fk::OSC_SRC, 3}, {-1, 0}}},
+        {"YR-1998 OSCILLATORS", "save 5 presets", L::SAVED, 5, {{fk::OSC_SRC, 5}, {-1, 0}}},
+        {"DURST OSC + FILTER", "30 minutes in the lab", L::LAB_MIN, 30, {{fk::OSC_SRC, 4}, {fk::FLT_SRC, 4}, {-1, 0}}},
+        {"SOLARIUM FX + DRONE", "share 3 patches", L::SHARED, 3, {{fk::SX_SRC, 1}, {fk::DR_SRC, fk::DR_SOLARIUM}, {-1, 0}}},
+        {"FIKH-ST + CRUISE FILTER", "45 minutes in the lab", L::LAB_MIN, 45, {{fk::DR_SRC, fk::DR_FIKH}, {fk::FLT_SRC, 6}, {-1, 0}}},
+        {"MATRATZE FILTER", "change parts 25 times", L::SWAPS, 25, {{fk::FLT_SRC, 7}, {-1, 0}}},
+        {"DR34MLESS OSCILLATORS", "60 minutes in the lab", L::LAB_MIN, 60, {{fk::OSC_SRC, 7}, {-1, 0}}}};
+    return P[juce::jlimit(0, N - 1, i)];
+}
+
+const fk::Loot::Part &fk::Loot::starter(int i)
+{
+    static const Part S[NSTART] = {{fk::OSC_SRC, 0}, {fk::OSC_SRC, 2}, {fk::OSC_SRC, 6}, {fk::FLT_SRC, 3}, {fk::CH_SRC, 2},
+                                   {fk::RV_SRC, 1}, {fk::RV_SRC, 4}, {fk::DS_SRC, 1}, {fk::MS_SRC, 1}, {fk::DR_SRC, fk::DR_COLLAPSE}};
+    return S[juce::jlimit(0, NSTART - 1, i)];
+}
 
 using namespace fk;
 
@@ -52,6 +85,10 @@ bool Fr4nkyProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 void Fr4nkyProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, juce::jmax(samplesPerBlock, 512));
+    recRate = sampleRate;
+    recL.assign((size_t)(sampleRate * SHARE_SECONDS) + 1, 0.0f);
+    recR.assign(recL.size(), 0.0f);
+    recW = 0;
 }
 
 void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
@@ -59,7 +96,28 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     juce::ScopedNoDenormals nd;
     for (int p = 0; p < NP; p++)
         engine.setParam(p, raw[(size_t)p]->load());
+    bool playing = false;
+    if (auto *ph = getPlayHead())   /* (the host's tempo: the drones that run in time, COLLAPSE's pattern) */
+        if (auto pos = ph->getPosition()) {
+            playing = pos->getIsPlaying();
+            engine.stage2.tempo(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), playing);
+        }
     const int n = buffer.getNumSamples();
+    /* asleep when nothing has sounded for a few seconds: no work at all until a note, a knob or the transport moves */
+    double sig = 0.0;
+    for (int p = 0; p < NP; p++)
+        sig += (double)raw[(size_t)p]->load() * (double)(p + 1);
+    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying) {
+        asleep = false;
+        quietSamples = 0;
+    }
+    lastSig = sig, wasPlaying = playing;
+    if (asleep) {
+        buffer.clear();
+        voicesOn = 0;
+        outLevel = 0.0f;
+        return;
+    }
     float *L = buffer.getWritePointer(0), *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     std::vector<float> scratch;
     if (R == nullptr) {
@@ -103,6 +161,22 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     lfoNow = engine.lfoShown();
     compGr = engine.compReduction();
     outLevel = buffer.getMagnitude(0, 0, n);
+    if (outLevel < 1.0e-5f && voicesOn == 0) {
+        quietSamples += n;
+        if (quietSamples > (int)(getSampleRate() * 3.0))
+            asleep = true;
+    } else
+        quietSamples = 0;
+    if (const int size = (int)recL.size(); size > 0) {   /* (for SHARE) */
+        int w = recW.load();
+        for (int i = 0; i < n; i++) {
+            recL[(size_t)w] = L[i];
+            recR[(size_t)w] = R[i];
+            if (++w >= size)
+                w = 0;
+        }
+        recW.store(w);
+    }
 }
 
 void Fr4nkyProcessor::setValue(int p, float plain)
@@ -170,7 +244,83 @@ bool Fr4nkyProcessor::saveUser(const juce::String &name)
     presetName = clean;
     userIndex = userPresets().indexOf(f);
     ++presetSerial;
+    juce::SharedResourcePointer<fk::Loot> loot;      /* (the lab's loot counts it) */
+    loot->savedPreset();
     return true;
+}
+
+bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &why)
+{
+    const int size = (int)recL.size();
+    if (size == 0) {
+        why = "The audio isn't running yet.";
+        return false;
+    }
+    /* the ring in order, oldest first; the silence before and after cut away */
+    const int w = recW.load();
+    juce::AudioBuffer<float> a(2, size);
+    for (int i = 0; i < size; i++) {
+        const int k = (w + i) % size;
+        a.setSample(0, i, recL[(size_t)k]);
+        a.setSample(1, i, recR[(size_t)k]);
+    }
+    auto loud = [&](int i) { return std::fabs(a.getSample(0, i)) > 3.0e-4f || std::fabs(a.getSample(1, i)) > 3.0e-4f; };
+    int b = 0, e = size;
+    while (b < e && !loud(b))
+        b++;
+    while (e > b && !loud(e - 1))
+        e--;
+    if (e - b < (int)(recRate * 0.3)) {
+        why = "Nothing to hear yet: play your patch for a few seconds, then press SHARE.";
+        return false;
+    }
+    const int fade = juce::jmin((int)(recRate * 0.01), (e - b) / 4);
+    juce::AudioBuffer<float> out(2, e - b);
+    for (int c = 0; c < 2; c++) {
+        out.copyFrom(c, 0, a, c, b, e - b);
+        out.applyGainRamp(c, 0, fade, 0.0f, 1.0f);
+        out.applyGainRamp(c, e - b - fade, fade, 1.0f, 0.0f);
+    }
+    auto name = juce::File::createLegalFileName(presetName.trim());
+    if (name.isEmpty())
+        name = "My monster";
+    auto dir = juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("FR4NKY Shares")
+                   .getChildFile(name + juce::Time::getCurrentTime().formatted(" %Y-%m-%d %H%M%S"));
+    if (!dir.createDirectory()) {
+        why = "Couldn't make the folder " + dir.getFullPathName();
+        return false;
+    }
+    patch = dir.getChildFile(name + ".fr4nky");
+    auto xml = apvts.copyState().createXml();
+    if (xml == nullptr || !xml->writeTo(patch)) {
+        why = "Couldn't write the patch.";
+        return false;
+    }
+    wav = dir.getChildFile(name + ".wav");
+    std::unique_ptr<juce::OutputStream> os(wav.createOutputStream());
+    juce::WavAudioFormat fmt;
+    std::unique_ptr<juce::AudioFormatWriter> wr;
+    if (os != nullptr)
+        wr.reset(fmt.createWriterFor(os.get(), recRate, 2, 24, {}, 0));
+    if (wr == nullptr) {
+        why = "Couldn't write the recording.";
+        return false;
+    }
+    os.release();   /* (the writer owns the stream now) */
+    wr->writeFromAudioSampleBuffer(out, 0, out.getNumSamples());
+    juce::SharedResourcePointer<fk::Loot> loot;      /* (the lab's loot counts it) */
+    loot->sharedPatch();
+    return true;
+}
+
+/* the factory monsters: INIT and the first three open in a fresh lab, one more with every second part unlocked
+   (empty: open; else what is still missing) */
+int Fr4nkyProcessor::presetPartsNeeded(int i) { return i < OPEN_PRESETS ? 0 : (i - OPEN_PRESETS + 1) * 2; }
+juce::String Fr4nkyProcessor::presetNeeds(int i) const
+{
+    juce::SharedResourcePointer<fk::Loot> loot;
+    const int more = presetPartsNeeded(i) - loot->wonCount();
+    return more <= 0 ? juce::String() : "unlock " + juce::String(more) + " more part" + (more > 1 ? "s" : "");
 }
 
 void Fr4nkyProcessor::stepPreset(int d)
@@ -178,7 +328,11 @@ void Fr4nkyProcessor::stepPreset(int d)
     auto users = userPresets();
     const int nf = presetCount(), total = nf + users.size();
     int at = userIndex >= 0 ? nf + userIndex : currentProgram;
-    at = ((at + d) % total + total) % total;
+    for (int k = 0; k < total; k++) {   /* (past the locked ones) */
+        at = ((at + d) % total + total) % total;
+        if (at >= nf || presetNeeds(at).isEmpty())
+            break;
+    }
     if (at < nf)
         loadFactory(at);
     else

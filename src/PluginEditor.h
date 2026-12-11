@@ -13,10 +13,13 @@
 #include <map>
 #include "ui/DonorArt.h"
 #include "PluginProcessor.h"
+#include "Loot.h"
 #include "SectionZoom.h"
 #include "ui/Look.h"
 #include "ui/Render.h"
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "TipsText.h"
+#include "ManualText.h"
 
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
@@ -46,6 +49,7 @@ public:
     };
     std::vector<Live *> live;
     void timerCallbackForShot() { timerCallback(); }
+    void showBannerForShot(const juce::String &part, const juce::String &how);
 
     /* the parts */
     enum Mod { M_OSC, M_PM, M_FLT, M_ENV, M_LFO, M_MOD, M_GLB, M_DS, M_CH, M_LF, M_DL, M_RV, M_SX, M_MS, M_DR, M_PL, NMODULE };
@@ -93,6 +97,10 @@ private:
     rvui::Look look;
     juce::Image background;
     dart::Keep art;
+    juce::SharedResourcePointer<fk::Loot> loot;       /* (the lab's loot: kept alive while the panel is open) */
+    double lootAt = 0.0, onPatch = 0.0;
+    int lootSerial = -1;
+    juce::Component *banner = nullptr;
     float bgScale = 1.0f;                              /* (the scale the panel is being drawn at) */                                    /* the donors' knobs and surfaces, loaded once */
     std::map<juce::String, juce::Image> materials;   /* each part's surface, per donor and scale */
     float backgroundScale = 0.0f;
@@ -100,7 +108,11 @@ private:
     int shownParam = -1;
     double shownAt = 0.0;
     juce::Rectangle<int> shownNear;
+    juce::Rectangle<int> shownBox;   /* where the value box was last drawn (only that redrawn when it goes) */
+    juce::Rectangle<float> valueBox() const;
     int serialWas = -1;
+    swtd::ParamWatch watch;
+    juce::Image lampLayer;                            /* (the lab lamp in the metal, kept per size) */                           /* (a knob moved by a controller or the host: its value shows) */
     std::vector<std::unique_ptr<juce::Component>> owned;
     friend class Fr4nkyEditor;
 };
@@ -118,5 +130,9 @@ private:
     Fr4nkyPanel panel;
     bool sized = false;
     szoom::Driver zoom{*this, panel, (float)Fr4nkyPanel::W, (float)Fr4nkyPanel::H, juce::Colour(0xffd9dccb), juce::Colour(0xffd9dccb), &panel.sharp};
+    /* tooltips (the control under the mouse: its name and the manual's line), the ? button, typing a value (SwtdHelp.h) */
+    swtd::Tips tips{this, "fr4nky", kTips};
+    swtd::HelpButton help{"fr4nky"};
+    swtd::ValueEntry values{this, tips};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Fr4nkyEditor)
 };

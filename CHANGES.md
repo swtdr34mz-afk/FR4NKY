@@ -1,6 +1,31 @@
 # Changes
 
 ## Unreleased
+- Factory monsters as loot: INIT and three presets open in a fresh lab, one more with every second part you unlock (the preset menu says how far).
+- No work at all while nothing sounds: after a few silent seconds FR4NKY sleeps until a note, a knob or the transport moves.
+- The lab lamp: a warm, green-cast light over the panel, its reflection broken by the worn metal; the knobs catch it too
+- Every donor's knobs aged to the lab: dulled gloss, yellowed plastic, grime in the grooves, rust and verdigris specks, scratches, each knob its own years
+- A part won shows as a small notice that slides down at the top right (like a phone's), not over the whole panel; the panel stays playable
+- New parts: DR34MLESS oscillators (the CS-80's saw and narrowing square, RING MOD), MATRATZE's filter (two Matriarch ladders: series, stereo, parallel, SPACING), SCHALL&RAUM in the REVERB slot (its room with SHIMMER)
+- A fresh lab starts with ten parts (PROBLEM 6, PIPAPO and SOLARIUM-23A oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall, SCHALL&RAUM, DRUMFRUIT drive, HEXENKESSEL master, the COLLAPSE drone); every other part is earned in 15 steps: change a part, save a preset, use them all, share a patch, time in the lab, time on a patch
+- Init Patch now uses KONSEQUENT 73's filter
+- COLLAPSE in the DRONE slot: its physics drum machine runs by itself (16 patterns, at the host's tempo); TONE becomes MASS, MOTION becomes MUTATE
+- LOW SPLIT in GLOBAL (top right): keys under the split point play one bass voice, -1 OCT and its own LEVEL (0: off)
+- Fixed: turning the filter DRIVE crackled (most with the F1VE filter); the delay MIX and the SOLARIUM FX BLEND glide too now
+- SHARE next to SAVE: the patch and its last 10 seconds (a WAV) go into a folder of their own, the folder opens and so does the Discord channel #user-patches: drag both in
+- Tooltips: hover over a control for its name and a line from the manual
+- The ? button in the header: the manual (built in, works offline, or online with pictures) and tooltips on / off
+- Cmd-click (Ctrl-click) a knob to type its value
+- A knob moved by a hardware controller (MIDI learn) or by automation shows its value, like a turn with the mouse
+- Lighter on the graphics: the value box that shows while a knob turns now redraws only its own spot when it goes, not the whole panel (no more short stall about a second after a turn)
+- Fixed: the PROBLEM 6 chorus crackled more and more the longer the plugin ran (its delay read lost precision after a minute)
+- ARIA is called CRUISE in the slot menus (filter and delay)
+- Init Patch: a plain starting point (one saw, the PROBLEM 6 filter, every effect slot empty), first in the list and loaded on a fresh start
+- New: the lab's loot - some parts have to be earned: fit 3 different parts (DROHNE), save 2 presets (KONSEQUENT 73's filter), save 5 presets (YR-1998's oscillators), spend 5 minutes on one patch (TIMEZONE), spend 10 minutes in the lab (FIKH-ST). A locked part shows in its slot's menu how to earn it and how far along you are; presets and projects that already use it play as before
+- New: VCM - every voice has its own small, fixed character (a few cents, its filter a little brighter or darker, its envelopes, its level), always a little, more with VINTAGE
+- New: an analogue output stage at the end of the chain, always on: weight in the lows, presence, air, an exciter for the top's overtones and a console's gentle warmth
+- Six presets taken out
+- The kV meter is wrecked: shattered glass, the needle snapped off, its lamp only flickering now and then
 - New OSCILLATORS donor YR-1998 in SCH1T's place: its seven OSC 1 waves with the real super saw (seven saws, the JP's detune and mix curves, glued), TRI MOD, NOISE, FEEDBACK; OSC 2's square, saw, triangle, noise
 - New: DRONE has a low-pass CUTOFF made for drones (24 dB, a soft edge, a slow glide)
 - New: RETRIG switches for LFO 1 and LFO 2: the LFO starts over with each key

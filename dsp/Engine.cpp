@@ -247,7 +247,7 @@ Engine::Engine()
         P[p] = info(p).def;
     tab = tg::blepTables();
     uint32_t s = 0x1234567u;
-    for (int i = 0; i < MAXV; i++) {
+    for (int i = 0; i <= MAXV; i++) {
         V[i].seed = 0x9E3779B9u * (uint32_t)(i + 1);
         for (float &r : V[i].vr)
             r = tg::rndF(s);
@@ -278,6 +278,8 @@ void Engine::prepare(double sampleRate, int maxBlock)
     chorus->prepare(sr);
     hall->prepare(sr);
     hqHall.prepare(sr);
+    shimmer.prepare(sr);
+    analog.prepare(sr);
     lofi->prepare(sr);
     chorusF5->prepare(sr);
     chP6.l.assign(8192, 0.0f);
@@ -394,6 +396,17 @@ void Engine::noteOn(int note, float vel)
         lfoPh = START[std::max(0, std::min(4, (int)P[L_SHAPE]))];
         lfoSh = tg::rndF(lfoSeed);
     }
+    if (P[LS_LEVEL] > 0.0f && note < (int)P[LS_SPLIT]) {   /* LOW SPLIT: one bass voice, the last key down */
+        Voice &b = V[MAXV];
+        start(b, note, vel, 0.0f, 0.0f, std::min(P[LS_LEVEL], 0.999f), id);
+        b.slot = MAXV;
+        const float o = P[LS_OCT] >= 0.5f ? 12.0f : 0.0f;
+        b.t -= o;
+        if (P[G_GLIDE] <= 0.001f || lastNote < 0)
+            b.p = b.t;
+        lastNote = note;
+        return;
+    }
     if (P[G_UNISON] >= 0.5f) {
         const float d = P[G_DETUNE] * P[G_DETUNE] * 0.45f, ug = 0.55f;
         for (int u = 0; u < 4; u++)
@@ -467,6 +480,7 @@ void Engine::panic()
         chorus->clear();
         hall->clear();
         hqHall.clear();
+        analog.clear();
         lofi->clear();
         chorusF5->clear();
         chP6.clear();
@@ -493,7 +507,7 @@ int Engine::voicesSounding() const
 /* each donor's filter, one step at the oversampled rate fs. hz: the cutoff; res 0..1 */
 float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, float res)
 {
-    const float drive = P[F_DRIVE];
+    const float drive = v.drvNow;
     if (src != v.fsrc || type != v.ftype) {          /* (another filter in the slot: it starts empty) */
         std::fill(std::begin(v.s), std::end(v.s), 0.0f);
         std::fill(std::begin(v.ty), std::end(v.ty), 0.0f);
@@ -761,6 +775,34 @@ float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, f
 
 /* ARIA's ladder (after Huovilainen): four one-pole stages, each pair's tanh, the feedback from the last averaged,
  * part of the input in the feedback (the low end the resonance takes, partly restored); hp: the high-pass taps */
+/* MATRATZE's ladder (the Matriarch's): 24 dB, zero-delay feedback, the input soft-clipped after the resonance is taken
+ * off, a soft cubic between the stages (it growls when driven); hp: the 4-pole high-pass mixed from the stages */
+static inline float mzSat(float x)
+{
+    if (x > 3.0f)
+        return 1.0f;
+    if (x < -3.0f)
+        return -1.0f;
+    const float x2 = x * x;
+    return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+}
+static inline float mzLadder(float *s, float x, float G, float k, bool hp)
+{
+    const float S1 = (1.0f - G) * s[0], S2 = (1.0f - G) * s[1], S3 = (1.0f - G) * s[2], S4 = (1.0f - G) * s[3];
+    const float G2 = G * G, sigma = G2 * G * S1 + G2 * S2 + G * S3 + S4;
+    float u = (x * (1.0f + 0.55f * k) - k * sigma) / (1.0f + k * G2 * G2);
+    u = mzSat(u * 0.9f) * 1.11f;
+    float y[4], in = u;
+    for (int i = 0; i < 4; i++) {
+        const float vv = (in - s[i]) * G;
+        y[i] = vv + s[i];
+        s[i] = y[i] + vv;
+        const float yy = clampf(y[i], -1.5f, 1.5f);
+        in = yy - 0.12f * yy * yy * yy;
+    }
+    return hp ? u - 4.0f * y[0] + 6.0f * y[1] - 4.0f * y[2] + y[3] : y[3];
+}
+
 float Engine::ariaLadder(float *y, float *ty, float &fbz, float x, float g, float k, bool hp)
 {
     float fb = 0.5f * (y[3] + fbz);
@@ -801,9 +843,12 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
             v.driftT = tg::rndF(v.seed);
         v.drift += (v.driftT - v.drift) * 0.004f;
     }
-    float slop = vint * 0.12f + (osrc == S_P6 ? P[O_CHAR] * 0.35f : 0.0f) + (osrc == S_SOL ? 0.03f : 0.0f);
-    float base = v.p + 12.0f * P[O_OCT] + bendS * P[G_BEND] + v.det + slop * (v.vr[0] + v.drift);
-    float baseB = base + P[O_TUNE_B] + P[O_FINE_B] * 0.01f + slop * (v.vr[1] - v.drift);
+    float slop = vint * 0.12f + (osrc == S_P6 ? P[O_CHAR] * 0.35f : 0.0f) + (osrc == S_SOL ? 0.03f : 0.0f)
+                 + (osrc == S_DR ? 0.07f + 0.1f * vint : 0.0f);   /* (the CS-80's cards wander) */
+    /* VCM: this voice's card (its oscillators a few cents off, filter brighter or darker, envelopes, level) */
+    const swtd_vcm_card_t &card = vcm[(v.slot < 0 ? 0 : v.slot) % MAXV];
+    float base = v.p + 12.0f * P[O_OCT] + bendS * P[G_BEND] + v.det + slop * (v.vr[0] + v.drift) + card.cents * 0.01f;
+    float baseB = base + P[O_TUNE_B] + P[O_FINE_B] * 0.01f + slop * (v.vr[1] - v.drift) - card.cents * 0.004f;
     float lfoSemi = 12.0f * (P[L_PITCH] * P[L_PITCH] + 0.06f * mwS);
     /* PROBLEM 6: poly mod, pan spread */
     const bool p6On = P[PM_SRC] >= 0.5f;
@@ -831,14 +876,14 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
     const int l2shape = (int)P[L2_SHAPE];
     /* the filter's base (octaves above 20 Hz), its envelope's depth */
     float velF = 1.0f - P[F_VEL] + P[F_VEL] * v.vel;
-    float cutBase = P[F_CUT] * 10.0f + P[F_KEY] * (v.p - 60.0f) / 12.0f + ccCut + 0.3f * vint * v.vr[3];
+    float cutBase = P[F_CUT] * 10.0f + P[F_KEY] * (v.p - 60.0f) / 12.0f + ccCut + 0.3f * vint * v.vr[3] + card.cutoff;
     float envAmt = P[F_ENV] * 8.0f * velF;
-    float resBase = P[F_RES];
+    float resBase = clampf(P[F_RES] + card.reso, 0.0f, 1.0f);
     float lfoF = P[L_FILT] * P[L_FILT] * 5.0f, lfoW = P[L_WAVE] * 0.5f;
     float ampVel = 1.0f - P[A_VEL] + P[A_VEL] * v.vel;
-    float gain = VOICE_GAIN * v.ug * ampVel;
+    float gain = VOICE_GAIN * v.ug * ampVel * card.level;
     /* the envelopes' rates */
-    float tsc = 1.0f + 0.25f * vint * v.vr[2];
+    float tsc = (1.0f + 0.25f * vint * v.vr[2]) * card.env;
     float fA = coef(ktime(P[FE_A]) * tsc * 0.6f, sr), fD = coef(ktime(P[FE_D]) * tsc * 0.35f, sr),
           fR = coef(ktime(P[FE_R]) * tsc * 0.35f, sr);
     float aA = coef(ktime(P[AE_A]) * tsc * 0.6f, sr), aD = coef(ktime(P[AE_D]) * tsc * 0.35f, sr),
@@ -861,6 +906,8 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         scWave(wbB, scB == 5 ? 0 : scB, chr);
     else if (osrc == S_P6 || osrc == S_K37)
         morphWave(wbB, wB, 0.0f);
+    else if (osrc == S_DR)                           /* (DR34MLESS: from the saw on, the CS-80's square narrowing) */
+        morphWave(wbB, 1.0f / 3.0f + wB * 0.62f, 0.0f);
     const float ssD = 0.04f + 0.55f * chr * chr;     /* (the super saw's spread, semitones) */
     const float steal = 1.0f / (0.004f * sr);
     const float k37drive = 1.0f + 4.0f * chr;
@@ -876,9 +923,13 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
     }
     float cutStep = (cutNow - v.cutPrev) / (float)n, cutC = v.cutPrev;
     v.cutPrev = cutNow;
+    if (v.drvPrev < 0.0f)
+        v.drvPrev = v.drvNow = P[F_DRIVE];
+    const float drvT = P[F_DRIVE], drvK = 1.0f - std::exp(-1.0f / (0.008f * sr));   /* (8 ms: a knob, not a step) */
 
     for (int s = 0; s < n; s++) {
         cutC += cutStep;
+        v.drvNow += (drvT - v.drvNow) * drvK;
         /* the envelopes (analogue: the attack aims past the top) */
         if (v.fst == 1) {
             v.fe += (1.3f - v.fe) * fA;
@@ -984,6 +1035,10 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         case S_P6:
         case S_K37:
             morphWave(waB, wA + waveModA, 0.0f);
+            a = v.oa.tick(tab, waB, incA, -1.0f, wr, wd);
+            break;
+        case S_DR:
+            morphWave(waB, 1.0f / 3.0f + clampf(wA + waveModA, 0.0f, 1.0f) * 0.62f, 0.0f);
             a = v.oa.tick(tab, waB, incA, -1.0f, wr, wd);
             break;
         case S_TG:
@@ -1106,8 +1161,11 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         switch (osrc) {
         case S_P6:
         case S_K37:
+        case S_DR:
         case S_TG: {
-            if (waveModB != 0.0f && osrc != S_TG)
+            if (waveModB != 0.0f && osrc == S_DR)
+                morphWave(wbB, 1.0f / 3.0f + clampf(wB + waveModB, 0.0f, 1.0f) * 0.62f, 0.0f);
+            else if (waveModB != 0.0f && osrc != S_TG)
                 morphWave(wbB, wB + waveModB, 0.0f);
             int w2;
             float d2;
@@ -1154,6 +1212,11 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
             break;
         }
         }
+        if (osrc == S_DR && chr > 0.0f) {           /* DR34MLESS's RING MOD: the two layers multiplied, in for the dry */
+            const float rm = a * b * 1.8f;
+            a += (rm - a) * chr;
+            b *= 1.0f - chr;
+        }
         v.obLast = b;
         /* the sub (a square an octave under A) and the noise */
         int w3;
@@ -1169,7 +1232,29 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         float yl, yr;
         float u0, u1;
         v.hb.up(x, u0, u1);
-        if (fsrc == S_AR) {
+        if (fsrc == S_MT) {
+            /* MATRATZE's two ladders, as the Matriarch's modes: SERIES (a high-pass, SPACING under, into the low-pass),
+             * STEREO (two low-passes, left and right, SPACING apart), PARALLEL (high-pass and low-pass side by side) */
+            const float sp = P[F_SPREAD] * 3.0f;
+            const float oHp = ftype == 1 ? oct + sp : oct - 3.0f + sp;
+            const float hz1 = minf(20.0f * fexp2(clampf(oHp, -1.0f, 10.6f)), 0.42f * fs2);
+            const float g1 = std::tan(3.14159265f * hz1 / fs2), g2 = std::tan(3.14159265f * hz / fs2);
+            const float G1 = g1 / (1.0f + g1), G2 = g2 / (1.0f + g2), k = 5.4f * std::pow(res, 1.7f);
+            const float in[2] = {u0 * 0.8f, u1 * 0.8f};
+            float l[2], r[2];
+            for (int q = 0; q < 2; q++) {
+                const float y1 = mzLadder(v.s, in[q], G1, k, ftype != 1);
+                const float y2 = mzLadder(v.s2, ftype == 0 ? y1 : in[q], G2, k, false);
+                if (ftype == 0)
+                    l[q] = r[q] = y2;
+                else if (ftype == 1)
+                    l[q] = y1, r[q] = y2;
+                else
+                    l[q] = r[q] = 0.7f * (y1 + y2);
+            }
+            yl = v.hb.down(l[0], l[1]) * 1.2f;
+            yr = v.hb2.down(r[0], r[1]) * 1.2f;
+        } else if (fsrc == S_AR) {
             /* ARIA's two ladders: STEREO (1 left, 2 right), STEREO HP/LP (1 a high-pass), SERIAL, PARALLEL */
             float hz2 = minf(20.0f * fexp2(clampf(oct + arOff, -1.0f, 10.6f)), 0.42f * fs2);
             float g1 = 1.0f - std::exp(-TWO_PI * hz / fs2), g2 = 1.0f - std::exp(-TWO_PI * hz2 / fs2);
@@ -1279,7 +1364,7 @@ void Engine::fxRender(float *L, float *R, int n)
                     c.l[c.w & M] = L[i];
                     c.r[c.w & M] = R[i];
                     const float wl = rd(c.l, (0.0065f + 0.0042f * depth * tl) * sr), wr = rd(c.r, (0.0065f + 0.0042f * depth * tr) * sr);
-                    c.w++;
+                    c.w = (c.w + 1u) & M;   /* wrapped: a growing float index lost its fraction after a minute (crackle) */
                     c.lpl += (wl - c.lpl) * k;
                     c.lpr += (wr - c.lpr) * k;
                     const float l = L[i], r = R[i];
@@ -1342,10 +1427,11 @@ void Engine::fxRender(float *L, float *R, int n)
                 std::copy(L, L + n, tL.begin());
                 std::copy(R, R + n, tR.begin());
                 delay.process(tL.data(), tR.data(), n, P[DL_TIME], P[DL_FB], P[DL_DIFF], P[DL_CHAR], P[DL_MOD]);
-                const float m = P[DL_MIX] * 1.2f;
+                const float mT = P[DL_MIX] * 1.2f, mK = 1.0f - std::exp(-1.0f / (0.008f * sr));   /* (MIX glides: no zipper) */
                 for (int i = 0; i < n; i++) {
-                    L[i] += m * tL[(size_t)i];
-                    R[i] += m * tR[(size_t)i];
+                    dlMixSm += (mT - dlMixSm) * mK;
+                    L[i] += dlMixSm * tL[(size_t)i];
+                    R[i] += dlMixSm * tR[(size_t)i];
                 }
             }
             dlWas = dl;
@@ -1359,6 +1445,7 @@ void Engine::fxRender(float *L, float *R, int n)
         hqHall.clear();
                 plate->clear();
                 tz_reset(reverb);
+                shimmer.clear();
                 rvEra = -1;
             }
             if (rv == 1) {                                   /* PIPAPO's hall, made anew: a smooth modulated 8-line hall */
@@ -1384,6 +1471,14 @@ void Engine::fxRender(float *L, float *R, int n)
                 tz_process(reverb, L, R, tL.data(), tR.data(), n);
                 std::copy(tL.begin(), tL.begin() + n, L);
                 std::copy(tR.begin(), tR.begin() + n, R);
+            } else if (rv == 4) {                            /* SCHALL&RAUM: its room, SHIMMER climbing an octave */
+                shimmer.set(P[RV_DECAY], P[RV_MORPH], P[RV_PRE]);
+                shimmer.process(L, R, tL.data(), tR.data(), n);
+                const float m = P[RV_MIX] * 1.1f;
+                for (int i = 0; i < n; i++) {
+                    L[i] += m * tL[(size_t)i];
+                    R[i] += m * tR[(size_t)i];
+                }
             }
             rvWas = rv;
             break;
@@ -1398,15 +1493,16 @@ void Engine::fxRender(float *L, float *R, int n)
                 }
                 solFx[0]->select((int)P[SX_L]);
                 solFx[1]->select((int)P[SX_R]);
-                const float m = P[SX_MIX];
+                const float mT = P[SX_MIX], mK = 1.0f - std::exp(-1.0f / (0.008f * sr));
                 for (int o = 0; o < n; o += 16) {
                     const int k = std::min(16, n - o);
                     float wl[16], wr[16];
                     solFx[0]->process(L + o, wl, k, P[SX_X], P[SX_Y], P[SX_Z]);
                     solFx[1]->process(R + o, wr, k, P[SX_X], P[SX_Y], P[SX_Z]);
                     for (int i = 0; i < k; i++) {
-                        L[o + i] += m * (wl[i] - L[o + i]);
-                        R[o + i] += m * (wr[i] - R[o + i]);
+                        sxMixSm += (mT - sxMixSm) * mK;
+                        L[o + i] += sxMixSm * (wl[i] - L[o + i]);
+                        R[o + i] += sxMixSm * (wr[i] - R[o + i]);
                     }
                 }
             }
@@ -1431,6 +1527,13 @@ void Engine::render(float *L, float *R, int n)
 {
     std::fill(L, L + n, 0.0f);
     std::fill(R, R + n, 0.0f);
+    {                                                /* VCM: the voice cards, always a little, more with VINTAGE */
+        const float a = 0.35f + 0.65f * P[G_VINTAGE];
+        if (std::fabs(a - vcmAmt) > 1e-4f) {
+            vcmAmt = a;
+            swtd_vcm_make(vcm, MAXV, 1, swtd_vcm_seed("fr4nky"), a);
+        }
+    }
     const int nv = P[G_VOICES] >= 0.5f ? 16 : 8;
     for (int i = nv; i < MAXV; i++)                  /* (fewer voices: the others let go) */
         if (V[i].on && V[i].gate) {
@@ -1466,7 +1569,7 @@ void Engine::render(float *L, float *R, int n)
         }
         lfoOut = lfo[m - 1];
         float *l = L + o, *r = R + o;
-        for (int i = 0; i < MAXV; i++)
+        for (int i = 0; i <= MAXV; i++)
             if (V[i].on)
                 voiceRender(V[i], l, r, m, lfo);
         const float vol = P[G_VOLUME] * P[G_VOLUME] * 2.0f;
@@ -1478,6 +1581,7 @@ void Engine::render(float *L, float *R, int n)
     stage2.update(P);
     stage2.render(L, R, n);
     fxRender(L, R, n);
+    analog.process(L, R, n);                         /* (the lab's output stage: EQ, exciter, the console) */
     for (int s = 0; s < n; s++) {                    /* (a soft ceiling: nothing past 0 dBFS by much) */
         L[s] = 1.05f * softT(L[s] * (1.0f / 1.05f));
         R[s] = 1.05f * softT(R[s] * (1.0f / 1.05f));

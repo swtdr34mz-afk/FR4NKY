@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginEditor.h"
+#include "Loot.h"
 #include "WindowSize.h"
 #include "ui/DonorArt.h"
 
@@ -61,15 +62,16 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {PM_FILT, Panel::M_PM, 210, 206, 28, CK_BTN, "FILTER"},
     {PM_SPREAD, Panel::M_PM, 135, 284, 56, CK_KNOB, "PAN SPREAD"},
     /* FILTER */
-    {F_TYPE, Panel::M_FLT, 120, 76, 28, CK_SEL, "TYPE", 150},
-    {F_CUT, Panel::M_FLT, 120, 196, 92, CK_KNOB, "CUTOFF"},
-    {F_RES, Panel::M_FLT, 260, 186, 66, CK_KNOB, "RESONANCE"},
-    {F_ENV, Panel::M_FLT, 380, 186, 66, CK_KNOB, "ENV AMOUNT", 0, true},
-    {F_KEY, Panel::M_FLT, 495, 186, 56, CK_KNOB, "KEY TRACK"},
-    {F_VEL, Panel::M_FLT, 600, 186, 56, CK_KNOB, "VELOCITY"},
-    {F_DRIVE, Panel::M_FLT, 260, 288, 52, CK_KNOB, "DRIVE"},
-    {F_POST, Panel::M_FLT, 380, 288, 52, CK_KNOB, "POST DRIVE"},
-    {F_SPREAD, Panel::M_FLT, 495, 288, 52, CK_KNOB, "STEREO", 0, true},
+    /* (laid out by hand, symmetric: the big cutoff on the left over the patch plate, the rest in two even rows) */
+    {F_TYPE, Panel::M_FLT, 450, 66, 28, CK_SEL, "TYPE", 170},
+    {F_CUT, Panel::M_FLT, 114, 168, 104, CK_KNOB, "CUTOFF"},
+    {F_RES, Panel::M_FLT, 285, 152, 66, CK_KNOB, "RESONANCE"},
+    {F_ENV, Panel::M_FLT, 395, 152, 66, CK_KNOB, "ENV AMOUNT", 0, true},
+    {F_KEY, Panel::M_FLT, 505, 152, 66, CK_KNOB, "KEY TRACK"},
+    {F_VEL, Panel::M_FLT, 615, 152, 66, CK_KNOB, "VELOCITY"},
+    {F_DRIVE, Panel::M_FLT, 395, 268, 58, CK_KNOB, "DRIVE"},
+    {F_POST, Panel::M_FLT, 505, 268, 58, CK_KNOB, "POST DRIVE"},
+    {F_SPREAD, Panel::M_FLT, 505, 268, 58, CK_KNOB, "STEREO", 0, true},
     /* ENVELOPES */
     {FE_A, Panel::M_ENV, 52, 118, 50, CK_KNOB, "ATTACK"},
     {FE_D, Panel::M_ENV, 118, 118, 50, CK_KNOB, "DECAY"},
@@ -104,13 +106,17 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {M4_DST, Panel::M_MOD, 320, 178, 24, CK_SEL, "", 120},
     {M4_AMT, Panel::M_MOD, 425, 178, 32, CK_KNOB, "", 0, true},
     /* GLOBAL */
-    {G_VOLUME, Panel::M_GLB, 58, 100, 62, CK_KNOB, "VOLUME"},
-    {G_GLIDE, Panel::M_GLB, 148, 100, 48, CK_KNOB, "GLIDE"},
-    {G_VINTAGE, Panel::M_GLB, 222, 100, 48, CK_KNOB, "VINTAGE"},
-    {G_VOICES, Panel::M_GLB, 44, 176, 22, CK_SEL, "VOICES", 56},
-    {G_UNISON, Panel::M_GLB, 106, 172, 26, CK_BTN, "UNISON"},
-    {G_DETUNE, Panel::M_GLB, 160, 172, 36, CK_KNOB, "DETUNE"},
-    {G_BEND, Panel::M_GLB, 210, 172, 36, CK_KNOB, "BEND"},
+    {G_VOLUME, Panel::M_GLB, 50, 98, 56, CK_KNOB, "VOLUME"},
+    {G_GLIDE, Panel::M_GLB, 50, 166, 36, CK_KNOB, "GLIDE"},
+    {G_VINTAGE, Panel::M_GLB, 106, 166, 36, CK_KNOB, "VINTAGE"},
+    {G_VOICES, Panel::M_GLB, 126, 104, 22, CK_SEL, "VOICES", 52},
+    {G_UNISON, Panel::M_GLB, 192, 100, 24, CK_BTN, "UNISON"},
+    {G_DETUNE, Panel::M_GLB, 162, 166, 36, CK_KNOB, "DETUNE"},
+    {G_BEND, Panel::M_GLB, 218, 166, 36, CK_KNOB, "BEND"},
+    /* LOW SPLIT, top right: -1 OCT, the split point, its level */
+    {LS_OCT, Panel::M_GLB, 150, 38, 22, CK_BTN, "-1 OCT"},
+    {LS_SPLIT, Panel::M_GLB, 196, 38, 26, CK_KNOB, "SPLIT"},
+    {LS_LEVEL, Panel::M_GLB, 238, 38, 26, CK_KNOB, "LEVEL"},
     /* DISTORTION */
     {DS_AMT, Panel::M_DS, 70, 150, 66, CK_KNOB, "AMOUNT"},
     /* CHORUS */
@@ -168,6 +174,61 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
 
+/* ------------------------------------------------------------------------------------ the lab lamp ---
+ * One lamp hangs over the bench, above the oscillators' top left: warm, with a green cast (the lab's own, no other
+ * synth's). How much of it reaches a point of the panel (0..1): the knobs take a sheen by it, the metal a reflection. */
+static const Point<float> LAMP_AT{430.0f, -330.0f};
+static float labLampAt(Point<float> p)
+{
+    const float d = p.getDistanceFrom(LAMP_AT) / 820.0f;
+    return jlimit(0.0f, 1.0f, 1.55f / (1.0f + d * d * 1.6f) - 0.12f);
+}
+
+/* the lamp in the metal: a soft warm-green wash where it falls, and its reflection broken by the worn surface (only
+ * the crowns of the grain and the scratches catch it, in patches), strongest where the panel would mirror the lamp.
+ * Drawn under the controls; light, never a veil. */
+static Image labLampLayer(int w, int h, float sc)
+{
+    Image out(Image::ARGB, w, h, true);
+    Image::BitmapData bd(out, Image::BitmapData::writeOnly);
+    auto hsh = [](int x, int y, int s) {
+        unsigned k = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)s * 2246822519u;
+        k = (k ^ (k >> 13)) * 1274126177u;
+        return (float)((k ^ (k >> 16)) & 0xffffff) / 16777215.0f;
+    };
+    auto vn = [&](float x, float y, int s) {
+        const int ix = (int)std::floor(x), iy = (int)std::floor(y);
+        const float fx = x - (float)ix, fy = y - (float)iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const float a = hsh(ix, iy, s), b = hsh(ix + 1, iy, s), c = hsh(ix, iy + 1, s), d = hsh(ix + 1, iy + 1, s);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    };
+    const Colour lc = dart::lampColour();
+    const float lr = lc.getFloatRed(), lg = lc.getFloatGreen(), lb = lc.getFloatBlue();
+    /* where the sheet would mirror the lamp (a long soft spot below it), and the light's direction for the grain */
+    const Point<float> spot(LAMP_AT.x + 40.0f, 230.0f);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const float px = (float)x / sc, py = (float)y / sc;
+            const float wash = labLampAt({px, py});
+            /* the worn metal's micro-normals: fine grain, a brushed direction, old scratches */
+            const float e = 1.0f;
+            const float hC = vn(px * 0.9f, py * 0.9f, 3) * 0.6f + vn(px * 0.18f, py * 0.06f, 5) * 0.4f;
+            const float nx = (vn((px + e) * 0.9f, py * 0.9f, 3) * 0.6f + vn((px + e) * 0.18f, py * 0.06f, 5) * 0.4f) - hC;
+            const float ny = (vn(px * 0.9f, (py + e) * 0.9f, 3) * 0.6f + vn(px * 0.18f, (py + e) * 0.06f, 5) * 0.4f) - hC;
+            /* light comes from up-left: grain facing it catches */
+            const float facing = jlimit(0.0f, 1.0f, (-nx * 0.7f - ny * 0.7f) * 6.0f + 0.25f);
+            /* the mirror spot, elongated and soft, broken into patches (the coat's crowns) */
+            const float sx = (px - spot.x) / 700.0f, sy = (py - spot.y) / 330.0f, sd = sx * sx + sy * sy;
+            const float mirror = std::exp(-sd * 2.2f);
+            const float patch = jlimit(0.0f, 1.0f, (vn(px * 0.012f, py * 0.02f, 9) - 0.38f) * 2.4f);
+            const float glint = hsh(x, y, 17) > 0.9975f ? hsh(x, y, 19) : 0.0f;
+            float a = wash * 0.10f + mirror * patch * (0.3f + 0.7f * facing) * 0.42f + mirror * glint * 0.6f + wash * facing * 0.07f;
+            a = jlimit(0.0f, 0.42f, a);
+            bd.setPixelColour(x, y, Colour::fromFloatRGBA(lr, lg, lb, a));
+        }
+    return out;
+}
+
 /* whether the part's donor has this control (the others are hidden, names and all) */
 static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
 {
@@ -175,7 +236,7 @@ static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
     if (d.param == F_POST)
         return fsrc == S_PP;
     if (d.param == F_SPREAD)
-        return fsrc == S_AR;
+        return fsrc == S_AR || fsrc == S_MT;
     if (d.param == RV_ERA)
         return (int)proc.value(RV_SRC) == 3;
     if (d.param == CH_TYPE || d.param == CH_MODE || d.param == CH_FB)   /* (PIPAPO's own; the others: rate, depth, level) */
@@ -194,7 +255,7 @@ struct GDef {
 };
 const GDef GROUPS[] = {{Panel::M_ENV, 26, 276, 64, "FILTER ENVELOPE"}, {Panel::M_ENV, 312, 562, 64, "AMP ENVELOPE"},
                        {Panel::M_MOD, 115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT"}, {Panel::M_PM, 30, 250, 176, "DESTINATIONS"},
-                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}};
+                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}, {Panel::M_GLB, 130, 250, 14, "LOW SPLIT"}};
 float GROUP_Y[sizeof GROUPS / sizeof GROUPS[0]];   /* (where each group's line ended up) */
 /* how a part's layout was spread: x' = ax + (x - bx) * kx (and y), sizes * s */
 struct Spread {
@@ -215,7 +276,7 @@ void spreadLayout()
     for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
         GROUP_Y[gi] = GROUPS[gi].y;
     for (int m = 0; m < Panel::NMODULE; m++) {
-        if (m == Panel::M_PL)
+        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH || m == Panel::M_RV || m == Panel::M_LF || m == Panel::M_GLB)   /* (laid out by hand) */
             continue;
         std::vector<CDef *> cs;
         for (auto &d : CTRL)
@@ -364,9 +425,13 @@ String labelOf(const Panel &pn, const CDef &c)
         String w = waveLabel(osrc);
         return w + (c.param == O_WAVE_A ? " A" : " B");
     }
+    if (c.param == F_SPREAD && fltSrc((int)pn.proc.value(FLT_SRC)) == S_MT)
+        return "SPACING";   /* (MATRATZE: how far its two ladders sit apart) */
+    if ((c.param == DR_TONE || c.param == DR_MOTION) && (int)pn.proc.value(DR_SRC) == DR_COLLAPSE)
+        return c.param == DR_TONE ? "MASS" : "MUTATE";   /* (COLLAPSE's own names) */
     if (c.param == RV_MORPH) {
         int rv = (int)pn.proc.value(RV_SRC);
-        return rv == 1 ? "SIZE" : rv == 2 ? "BRIGHT" : "MORPH";
+        return rv == 1 ? "SIZE" : rv == 2 ? "BRIGHT" : rv == 4 ? "SHIMMER" : "MORPH";
     }
     if (c.param == SX_X || c.param == SX_Y || c.param == SX_Z)
         return String(solFxLabel((int)pn.proc.value(SX_L), c.param - SX_X)).toUpperCase();
@@ -391,6 +456,7 @@ public:
         const float twist = ((float)((h * 37) % 41) / 41.0f - 0.5f) * 0.07f;
         auto body = getLocalBounds().toFloat();
         body = body.withSizeKeepingCentre(body.getWidth() * BODY, body.getWidth() * BODY);
+        dart::lampOnNextKnob(labLampAt(getBounds().getCentre().toFloat()));
         const bool photo = dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60.0f * SPREAD[def.mod].s, twist);   /* (by its size as drawn, before the spread) */
         if (photo) {                                 /* its own years: a little lighter or darker, grime in the skirt's low side */
             Random wr(h * 13 + 7);
@@ -476,6 +542,7 @@ private:
 };
 
 /* ------------------------------------------------------------------- a button --- */
+static constexpr float BTN_TOP = 14.0f;   /* (a button's body starts this far below its top: its LED above, with air between) */
 class Btn : public Component, public Panel::Live
 {
 public:
@@ -487,7 +554,7 @@ public:
         rvui::drawLed(g, {b.getCentreX(), 4.0f}, 6.0f, on ? 1.0f : 0.0f);
         if (down) {
             g.setColour(Colours::black.withAlpha(0.18f));
-            g.fillRoundedRectangle(b.withTrimmedTop(9.0f).reduced(2.0f), 3.0f);
+            g.fillRoundedRectangle(b.withTrimmedTop(BTN_TOP).reduced(2.0f), 3.0f);
         }
     }
     void poll() override
@@ -880,12 +947,21 @@ public:
         PopupMenu m;
         m.setLookAndFeel(&getLookAndFeel());
         m.addSectionHeader("FIT A PART FROM");
-        for (int k = 0; k < c->choices.size(); k++)
-            m.addItem(k + 1, c->choices[k], true, k == c->getIndex());
+        juce::SharedResourcePointer<fk::Loot> loot;
+        for (int k = 0; k < c->choices.size(); k++) {
+            const int pz = loot->prizeOf(sp, k);
+            if (pz >= 0 && !loot->has(pz))            /* (locked: how to earn it, how far along) */
+                m.addItem(k + 1, c->choices[k] + "   - LOCKED: " + fk::Loot::prize(pz).how + " (" + loot->progress(pz) + ")", false, false);
+            else
+                m.addItem(k + 1, c->choices[k], true, k == c->getIndex());
+        }
         SafePointer<SlotPlate> self(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(this), [self, sp](int r) {
-            if (self != nullptr && r > 0)
+            if (self != nullptr && r > 0) {
                 self->pn.proc.setValue(sp, (float)(r - 1));
+                juce::SharedResourcePointer<fk::Loot> l;
+                l->fitted(sp, r - 1);
+            }
         });
     }
 
@@ -903,8 +979,9 @@ public:
     explicit PresetBar(Panel &p) : pn(p) {}
     Rectangle<float> prevBox() const { return {0, 0, 34, (float)getHeight()}; }
     Rectangle<float> nextBox() const { return {36, 0, 34, (float)getHeight()}; }
-    Rectangle<float> saveBox() const { return {(float)getWidth() - 70, 0, 70, (float)getHeight()}; }
-    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 148, (float)getHeight()}; }
+    Rectangle<float> saveBox() const { return {(float)getWidth() - 144, 0, 70, (float)getHeight()}; }
+    Rectangle<float> shareBox() const { return {(float)getWidth() - 72, 0, 72, (float)getHeight()}; }
+    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 222, (float)getHeight()}; }
     void paint(Graphics &g) override
     {
         auto glass = [&](Rectangle<float> r) {
@@ -916,7 +993,7 @@ public:
             g.fillRoundedRectangle(r.reduced(2.0f).withHeight(r.getHeight() * 0.4f), 2.5f);
         };
         const Colour green(0xff9dff6a);
-        for (auto r : {prevBox(), nextBox(), saveBox()})
+        for (auto r : {prevBox(), nextBox(), saveBox(), shareBox()})
             glass(r);
         glass(nameBox());
         g.setColour(green.withAlpha(0.85f));
@@ -933,6 +1010,7 @@ public:
         arrow(nextBox(), false);
         g.setFont(rvui::font(Face::mono, 15.0f));
         g.drawText("SAVE", saveBox(), Justification::centred);
+        g.drawText("SHARE", shareBox(), Justification::centred);
         g.setColour(green);
         g.setFont(rvui::font(Face::mono, 19.0f));
         g.drawFittedText(pn.proc.presetName.toUpperCase(), nameBox().reduced(12, 0).toNearestInt(), Justification::centred, 1, 0.8f);
@@ -953,17 +1031,37 @@ public:
             pn.proc.stepPreset(1);
         else if (saveBox().contains(p))
             save();
+        else if (shareBox().contains(p))
+            share();
         else
             list();
     }
 
 private:
+    /* SHARE: the patch and its last 10 seconds into a folder, the folder and the user-patches channel opened */
+    void share()
+    {
+        File wav, patch;
+        String why;
+        if (!pn.proc.share(wav, patch, why)) {
+            AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE", why, "OK", this);
+            return;
+        }
+        wav.revealToUser();
+        URL("https://discord.com/channels/1575084208001523804/1576272891039719654").launchInDefaultBrowser();
+        AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE YOUR MONSTER",
+                                         "Your patch and its last seconds are in the folder that just opened:\n\n" + patch.getFileName() + "\n"
+                                             + wav.getFileName() + "\n\nDrag both into #user-patches on Discord and say what to play.",
+                                         "OK", this);
+    }
     void list()
     {
         PopupMenu m, f, u;
         m.setLookAndFeel(&getLookAndFeel());
-        for (int i = 0; i < presetCount(); i++)
-            f.addItem(1 + i, preset(i).name);
+        for (int i = 0; i < presetCount(); i++) {   /* (a monster built from parts still locked: locked too, and it says why) */
+            const auto need = pn.proc.presetNeeds(i);
+            f.addItem(1 + i, need.isEmpty() ? String(preset(i).name) : String(preset(i).name) + "   - LOCKED: " + need, need.isEmpty());
+        }
         auto users = pn.proc.userPresets();
         for (int i = 0; i < users.size(); i++)
             u.addItem(1000 + i, users[i].getFileNameWithoutExtension());
@@ -1105,6 +1203,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         case S_YR: return mk(steelT, steelB, legend, 0xffff3b30, glass, rvart::BLACK, 1, "YR-1998", dart::SC);
         case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A", dart::SOL);
         case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE", dart::F5);
+        case S_DR: return mk(steelT, steelB, legend, 0xffe3b25c, glass, rvart::BLACK, 1, "DR34MLESS", dart::P6);
+        case S_MT: return mk(steelT, steelB, legend, 0xffffc861, glass, rvart::BLACK, 1, "MATRATZE", dart::K37);
         default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "CRUISE", dart::AR);
         }
     };
@@ -1135,6 +1235,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
             return donor(S_SOL);
         if (d == DR_FIKH)
             return mk(steelT, steelB, legend, 0xffff2a2a, glass, rvart::BLACK, 1, "FIKH-ST", dart::FK);
+        if (d == DR_COLLAPSE)   /* (its acid green on old metal) */
+            return mk(0xff2a3330, 0xff1a201e, legend, 0xff7dff3a, glass, rvart::BLACK, 1, "COLLAPSE", dart::FK);
         return mk(steelT, steelB, legend, 0xff35e0ff, glass, rvart::BLACK, 1, "DROHNE", dart::DRO);
     }
     case M_PL: return donor(S_SOL);
@@ -1144,6 +1246,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
             return donor(S_PP);
         if (rv == 2)
             return donor(S_F5);
+        if (rv == 4)
+            return mk(steelT, steelB, legend, 0xffd9a441, glass, rvart::BLACK, 1, "SCHALL&RAUM", dart::TZ);
         auto t = mk(steelT, steelB, legend, 0xff6fa8ff, glass, rvart::BLACK, 1, "TIMEZONE", dart::TZ);
         t.glow = false;
         return t;
@@ -1483,60 +1587,313 @@ private:
     float glow = 0.1f, painted = -1.0f, phase = 0.0f;
 };
 
+/* --------------------------------- a part won: a small notice slides down at the top right, like a phone's, then
+ * goes back up; several in a row wait their turn. It never takes a click (the panel stays playable under it). */
+class UnlockBanner : public Component, private Timer
+{
+public:
+    static constexpr int TW = 380, TH = 74;   /* (the notice; the component: its slide room) */
+    UnlockBanner() { setInterceptsMouseClicks(false, false); setVisible(false); }
+    void show(const String &part, const String &how)
+    {
+        queue.add({part, how});
+        if (!isTimerRunning())
+            next();
+    }
+    void paint(Graphics &g) override
+    {
+        const float t = (float)((Time::getMillisecondCounterHiRes() - born) / 1000.0);
+        const float in = jlimit(0.0f, 1.0f, t / 0.28f), out = jlimit(0.0f, 1.0f, (t - (HOLD - 0.28f)) / 0.28f);
+        auto ease = [](float x) { return 1.0f - (1.0f - x) * (1.0f - x) * (1.0f - x); };
+        const float y = -(float)TH - 4.0f + ((float)TH + 14.0f) * (ease(in) - ease(out));
+        auto card = Rectangle<float>(4.0f, y, (float)TW - 8.0f, (float)TH);
+        /* its shadow, the glass, a red edge */
+        g.setColour(Colours::black.withAlpha(0.45f));
+        g.fillRoundedRectangle(card.translated(0.0f, 3.0f).expanded(2.0f), 12.0f);
+        g.setColour(Colour(0xf0141416));
+        g.fillRoundedRectangle(card, 11.0f);
+        g.setColour(Colour(0xffff3b30).withAlpha(0.85f));
+        g.drawRoundedRectangle(card.reduced(0.5f), 11.0f, 1.4f);
+        /* the lightning mark, left */
+        auto icon = card.removeFromLeft(54.0f).reduced(12.0f, 16.0f);
+        Path bolt;
+        bolt.startNewSubPath(icon.getX() + icon.getWidth() * 0.62f, icon.getY());
+        bolt.lineTo(icon.getX() + icon.getWidth() * 0.12f, icon.getCentreY() + 2.0f);
+        bolt.lineTo(icon.getCentreX(), icon.getCentreY() + 2.0f);
+        bolt.lineTo(icon.getX() + icon.getWidth() * 0.38f, icon.getBottom());
+        bolt.lineTo(icon.getRight() - icon.getWidth() * 0.1f, icon.getCentreY() - 3.0f);
+        bolt.lineTo(icon.getCentreX(), icon.getCentreY() - 3.0f);
+        bolt.closeSubPath();
+        g.setColour(Colour(0xffff3b30));
+        g.fillPath(bolt);
+        /* the words: who it is, what was won (red), what for */
+        card = card.reduced(4.0f, 9.0f);
+        g.setColour(Colour(0xffa9b0b4));
+        g.setFont(rvui::font(Face::label, 12.0f));
+        g.drawText("FR4NKY  -  PART UNLOCKED", card.removeFromTop(15.0f), Justification::centredLeft);
+        g.setColour(Colour(0xffff4b3e));
+        g.setFont(rvui::font(Face::title, 21.0f));
+        g.drawFittedText(cur.part, card.removeFromTop(26.0f).toNearestInt(), Justification::centredLeft, 1, 0.6f);
+        g.setColour(Colour(0xffd9dccb).withAlpha(0.85f));
+        g.setFont(rvui::font(Face::label, 12.0f));
+        g.drawFittedText("for: " + cur.how + "  -  in its slot's menu now", card.toNearestInt(), Justification::centredLeft, 1, 0.7f);
+    }
+
+    void settleForShot() { born -= 1000.0; }
+
+private:
+    static constexpr float HOLD = 4.2f;   /* (seconds on screen, the slides included) */
+    struct Item {
+        String part, how;
+    };
+    void next()
+    {
+        if (queue.isEmpty()) {
+            stopTimer();
+            setVisible(false);
+            return;
+        }
+        cur = queue.removeAndReturn(0);
+        born = Time::getMillisecondCounterHiRes();
+        setVisible(true);
+        toFront(false);
+        startTimerHz(60);
+    }
+    void timerCallback() override
+    {
+        if (Time::getMillisecondCounterHiRes() - born > HOLD * 1000.0)
+            next();
+        repaint();
+    }
+    Array<Item> queue;
+    Item cur;
+    double born = 0.0;
+};
+
 class Gauge : public Component, public Panel::Live
 {
 public:
     explicit Gauge(Panel &p) : pn(p) { setInterceptsMouseClicks(false, false); }
+    /* the lab's old meter: a rusty bezel with its screws, a yellowed face with stains and a printed scale, the needle,
+     * scratched glass. The face is drawn once (per size), only the needle moves. */
     void paint(Graphics &g) override
     {
-        auto b = getLocalBounds().toFloat();
-        g.setColour(Colours::black.withAlpha(0.6f));
-        g.fillRoundedRectangle(b, 5.0f);
-        auto face = b.reduced(4.0f);
-        g.setGradientFill(ColourGradient(Colour(0xffe6dcc2), face.getX(), face.getY(), Colour(0xffb9ad90), face.getX(), face.getBottom(), false));
-        g.fillRoundedRectangle(face, 3.0f);
-        const Point<float> piv(face.getCentreX(), face.getBottom() - 4.0f);
-        const float rad = face.getHeight() - 12.0f;
-        g.setColour(Colour(0xff2a241a));
-        for (int i = 0; i <= 10; i++) {
-            float a = -0.95f + 1.9f * (float)i / 10.0f;
-            Point<float> d(std::sin(a), -std::cos(a));
-            g.drawLine({piv + d * (rad * (i % 5 == 0 ? 0.78f : 0.85f)), piv + d * rad}, i % 5 == 0 ? 1.2f : 0.7f);
+        const float sc = (float)g.getInternalContext().getPhysicalPixelScaleFactor();
+        const int w = roundToInt((float)getWidth() * sc), h = roundToInt((float)getHeight() * sc);
+        if (!face.isValid() || face.getWidth() != w) {
+            face = Image(Image::ARGB, jmax(1, w), jmax(1, h), true);
+            Graphics fg(face);
+            fg.addTransform(AffineTransform::scale(sc));
+            drawFace(fg);
         }
-        g.setColour(Colour(0xffa0281e));
-        {
-            Path red;
-            red.addCentredArc(piv.x, piv.y, rad * 0.95f, rad * 0.95f, 0.0f, 0.55f, 0.95f, true);
-            g.strokePath(red, PathStrokeType(2.0f));
+        g.drawImage(face, getLocalBounds().toFloat());
+        const auto f = faceRect();
+        const Point<float> piv(f.getCentreX(), f.getBottom() + f.getHeight() * 0.55f);
+        const float rad = f.getHeight() * 1.42f;
+        const float a = -0.74f + 1.48f * shown;
+        const Point<float> d(std::sin(a), -std::cos(a));
+        Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(f.toNearestInt());
+        /* the needle: broken off, a stub left on its pivot (it still twitches with the sound) */
+        const float stub = rad * 0.62f;
+        g.setColour(Colours::black.withAlpha(0.28f));
+        g.drawLine({piv.translated(1.6f, 1.2f), piv.translated(1.6f, 1.2f) + d * stub}, 1.6f);
+        g.setColour(Colour(0xff151210));
+        g.drawLine({piv, piv + d * stub}, 1.4f);
+        /* the lamp behind the face: dead most of the time, flickering now and then */
+        const float lit = jlimit(0.0f, 1.0f, light);
+        g.setColour(Colour(0xff050403).withAlpha(0.88f * (1.0f - lit)));
+        g.fillRect(f);
+        if (lit > 0.05f) {
+            g.setGradientFill(ColourGradient(Colour(0xffffb050).withAlpha(0.20f * lit), f.getCentreX(), f.getBottom(), Colours::transparentBlack, f.getCentreX(), f.getY() - 4.0f, true));
+            g.fillRect(f);
         }
-        g.setFont(rvui::font(Face::label, 10.0f));
-        g.setColour(Colour(0xff2a241a));
-        g.drawText("kV", face.withTrimmedTop(face.getHeight() * 0.42f).withHeight(12.0f), Justification::centred);
-        float a = -0.95f + 1.9f * shown;
-        Point<float> d(std::sin(a), -std::cos(a));
-        g.setColour(Colours::black.withAlpha(0.3f));
-        g.drawLine({piv.translated(1.0f, 1.5f), piv.translated(1.0f, 1.5f) + d * rad * 0.96f}, 1.4f);
-        g.setColour(Colour(0xff1a1612));
-        g.drawLine({piv, piv + d * rad * 0.96f}, 1.3f);
-        g.fillEllipse(Rectangle<float>(6.0f, 6.0f).withCentre(piv));
-        /* its glass: a soft reflection, a little dust */
-        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.22f), face.getX(), face.getY(), Colours::transparentWhite, face.getX() + face.getWidth() * 0.5f, face.getY() + face.getHeight() * 0.6f, false));
-        g.fillRoundedRectangle(face, 3.0f);
+        /* the glass over it all: shattered */
+        g.setGradientFill(ColourGradient(Colours::white.withAlpha(0.10f), f.getX(), f.getY(), Colours::transparentWhite, f.getX() + f.getWidth() * 0.45f, f.getY() + f.getHeight() * 0.7f, false));
+        g.fillRect(f);
+        g.drawImage(glass, f);
     }
+    void resized() override { face = {}; makeGlass(); }
     void poll() override
     {
         float lv = juce::jlimit(0.0f, 1.0f, std::sqrt(pn.proc.outLevel.load()) * 1.1f);
         target += (lv - target) * 0.35f;
-        float v = shown + (target - shown) * 0.25f;            /* (the needle's own inertia) */
+        float v = shown + (target - shown) * 0.25f;            /* (the stub's own inertia) */
+        bool again = false;
         if (std::abs(v - shown) > 0.002f) {
             shown = v;
-            repaint();
+            again = true;
         }
+        /* the lamp: off, then a burst of flicker (a few frames on, off, on), now and then a moment of steady light */
+        float want = 0.0f;
+        if (--wait <= 0) {
+            if (burst <= 0) {
+                burst = 6 + rnd.nextInt(26);
+                steady = rnd.nextFloat() < 0.25f;
+            }
+            want = steady ? 0.75f + 0.1f * rnd.nextFloat() : (rnd.nextFloat() < 0.55f ? 0.5f + 0.5f * rnd.nextFloat() : 0.0f);
+            if (--burst <= 0)
+                wait = 60 + rnd.nextInt(200);        /* (2 .. 8 s dark) */
+        }
+        if (std::abs(want - light) > 0.01f) {
+            light = want;
+            again = true;
+        }
+        if (again)
+            repaint();
     }
 
 private:
+    Rectangle<float> faceRect() const { return getLocalBounds().toFloat().reduced(9.0f, 7.0f); }
+    void drawFace(Graphics &g)
+    {
+        auto b = getLocalBounds().toFloat();
+        Random r(1998);
+        /* the bezel: dark rusty steel, its edge caught by the lamp, four screws */
+        g.setGradientFill(ColourGradient(Colour(0xff4a4136), b.getX(), b.getY(), Colour(0xff1c1915), b.getX(), b.getBottom(), false));
+        g.fillRoundedRectangle(b, 4.0f);
+        for (int k = 0; k < 40; k++) {
+            g.setColour((r.nextBool() ? Colour(0xff7a4a22) : Colour(0xff2e2016)).withAlpha(0.25f + 0.35f * r.nextFloat()));
+            const float d = 1.0f + r.nextFloat() * 3.5f;
+            g.fillEllipse(b.getX() + r.nextFloat() * b.getWidth(), b.getY() + r.nextFloat() * b.getHeight(), d, d * 0.7f);
+        }
+        g.setColour(Colours::white.withAlpha(0.18f));
+        g.drawRoundedRectangle(b.reduced(0.6f), 4.0f, 0.8f);
+        for (auto c : {Point<float>(b.getX() + 4.5f, b.getY() + 4.5f), Point<float>(b.getRight() - 4.5f, b.getY() + 4.5f),
+                       Point<float>(b.getX() + 4.5f, b.getBottom() - 4.5f), Point<float>(b.getRight() - 4.5f, b.getBottom() - 4.5f)})
+            rvui::drawScrew(g, c, 2.4f);
+        /* the face: yellowed paper, darker to its edges, stains */
+        const auto f = faceRect();
+        g.setColour(Colours::black);
+        g.fillRect(f.expanded(1.2f));
+        g.setGradientFill(ColourGradient(Colour(0xffe8dcbc), f.getCentreX(), f.getY() + f.getHeight() * 0.35f, Colour(0xffa89670), f.getX(), f.getBottom(), true));
+        g.fillRect(f);
+        for (int k = 0; k < 9; k++) {
+            const float d = 4.0f + r.nextFloat() * 14.0f;
+            g.setColour(Colour(0xff7a5a2a).withAlpha(0.06f + 0.10f * r.nextFloat()));
+            g.fillEllipse(f.getX() + r.nextFloat() * f.getWidth() - d * 0.5f, f.getY() + r.nextFloat() * f.getHeight() - d * 0.5f, d, d * 0.8f);
+        }
+        /* the scale: minor and major ticks, the red zone, its numbers, the name */
+        const Point<float> piv(f.getCentreX(), f.getBottom() + f.getHeight() * 0.55f);
+        const float rad = f.getHeight() * 1.42f;
+        const Colour ink(0xff221c14), red(0xffa8261c);
+        {
+            Path arc;
+            arc.addCentredArc(piv.x, piv.y, rad * 0.80f, rad * 0.80f, 0.0f, -0.74f, 0.38f, true);
+            g.setColour(ink);
+            g.strokePath(arc, PathStrokeType(0.8f));
+            Path ra;
+            ra.addCentredArc(piv.x, piv.y, rad * 0.815f, rad * 0.815f, 0.0f, 0.38f, 0.74f, true);
+            g.setColour(red);
+            g.strokePath(ra, PathStrokeType(2.6f));
+        }
+        for (int i = 0; i <= 20; i++) {
+            const float a = -0.74f + 1.48f * (float)i / 20.0f;
+            const Point<float> d(std::sin(a), -std::cos(a));
+            const bool major = i % 4 == 0;
+            g.setColour(a > 0.38f ? red : ink);
+            g.drawLine({piv + d * (rad * 0.80f), piv + d * (rad * (major ? 0.88f : 0.85f))}, major ? 1.1f : 0.6f);
+        }
+        g.setFont(rvui::font(Face::label, 7.5f));
+        static const char *const N[] = {"-20", "-10", "-5", "0", "+3"};
+        for (int i = 0; i < 5; i++) {
+            const float a = -0.74f + 1.48f * (float)(i == 4 ? 18 : i * 4) / 20.0f;
+            const Point<float> d(std::sin(a), -std::cos(a));
+            g.setColour(i == 4 ? red : ink);
+            g.drawText(N[i], Rectangle<float>(18.0f, 9.0f).withCentre(piv + d * rad * 0.935f), Justification::centred);
+        }
+        g.setColour(ink);
+        g.setFont(rvui::font(Face::title, 11.0f));
+        g.drawText("kV", Rectangle<float>(30.0f, 12.0f).withCentre({f.getCentreX(), f.getBottom() - 9.0f}), Justification::centred);
+        /* the needle comes up from under the face's lower edge: a dark slot there */
+        g.setGradientFill(ColourGradient(Colour(0xff2a221a), piv.x, f.getBottom() - 4.0f, Colour(0xff0e0c0a), piv.x, f.getBottom(), false));
+        g.fillRect(Rectangle<float>(f.getWidth() * 0.5f, 3.0f).withCentre({piv.x, f.getBottom() - 1.5f}));
+        /* the needle's broken-off end, lying at the bottom of the case */
+        {
+            const Point<float> p0(f.getX() + f.getWidth() * 0.18f, f.getBottom() - 3.5f), p1(f.getX() + f.getWidth() * 0.47f, f.getBottom() - 6.5f);
+            g.setColour(Colours::black.withAlpha(0.3f));
+            g.drawLine({p0.translated(0.8f, 1.0f), p1.translated(0.8f, 1.0f)}, 1.5f);
+            g.setColour(Colour(0xff151210));
+            g.drawLine({p0, p1}, 1.2f);
+            g.setColour(Colour(0xffb0221a));
+            g.drawLine({p1 + (p0 - p1) * 0.2f, p1}, 1.3f);
+        }
+        /* inner shadow of the bezel on the face */
+        g.setGradientFill(ColourGradient(Colours::black.withAlpha(0.45f), f.getX(), f.getY(), Colours::transparentBlack, f.getX(), f.getY() + 6.0f, false));
+        g.fillRect(f.withHeight(6.0f));
+    }
+    void makeGlass()
+    {
+        const auto f = faceRect();
+        glass = Image(Image::ARGB, jmax(1, (int)f.getWidth() * 2), jmax(1, (int)f.getHeight() * 2), true);
+        Graphics g(glass);
+        g.addTransform(AffineTransform::scale(2.0f));
+        Random r(66);
+        for (int k = 0; k < 7; k++) {                                   /* scratches */
+            const float x0 = r.nextFloat() * f.getWidth(), y0 = r.nextFloat() * f.getHeight(), l = 6.0f + r.nextFloat() * 30.0f, an = -0.6f + 1.2f * r.nextFloat();
+            g.setColour(Colours::white.withAlpha(0.10f + 0.12f * r.nextFloat()));
+            g.drawLine(x0, y0, x0 + std::cos(an) * l, y0 + std::sin(an) * l, 0.35f);
+        }
+        for (int k = 0; k < 22; k++) {                                  /* dust, more at the rim */
+            const bool rim = r.nextFloat() < 0.6f;
+            const float x = rim ? (r.nextBool() ? r.nextFloat() * 6.0f : f.getWidth() - r.nextFloat() * 6.0f) : r.nextFloat() * f.getWidth();
+            g.setColour(Colour(0xffd8d0bc).withAlpha(0.25f + 0.3f * r.nextFloat()));
+            g.fillEllipse(x, r.nextFloat() * f.getHeight(), 0.6f + r.nextFloat(), 0.6f + r.nextFloat());
+        }
+        {                                                               /* shattered: cracks running out from a blow */
+            const Point<float> hit(f.getWidth() * 0.66f, f.getHeight() * 0.38f);
+            Path c, ring;
+            for (int k = 0; k < 11; k++) {
+                const float an = (float)k / 11.0f * 6.2832f + r.nextFloat() * 0.4f;
+                Point<float> p = hit;
+                c.startNewSubPath(p);
+                for (int st = 0; st < 9; st++) {
+                    const float a2 = an + (r.nextFloat() - 0.5f) * 0.5f;
+                    p += Point<float>(std::cos(a2), std::sin(a2)) * (4.0f + r.nextFloat() * 7.0f);
+                    c.lineTo(p);
+                }
+            }
+            for (float rr : {5.0f, 11.0f, 19.0f}) {                     /* the rings between the spokes, broken */
+                for (int k = 0; k < 11; k++) {
+                    if (r.nextFloat() < 0.4f)
+                        continue;
+                    const float a0 = (float)k / 11.0f * 6.2832f, a1 = a0 + 0.57f;
+                    const float q = rr * (0.85f + 0.3f * r.nextFloat());
+                    ring.startNewSubPath(hit + Point<float>(std::cos(a0), std::sin(a0)) * q);
+                    ring.lineTo(hit + Point<float>(std::cos(a1), std::sin(a1)) * q * (0.9f + 0.2f * r.nextFloat()));
+                }
+            }
+            /* a shard gone: the hole darker, its edges bright */
+            Path hole;
+            hole.startNewSubPath(hit);
+            hole.lineTo(hit + Point<float>(4.0f, -5.0f));
+            hole.lineTo(hit + Point<float>(11.0f, -3.5f));
+            hole.lineTo(hit + Point<float>(13.0f, 2.0f));
+            hole.lineTo(hit + Point<float>(8.5f, 4.0f));
+            hole.lineTo(hit + Point<float>(5.0f, 9.0f));
+            hole.lineTo(hit + Point<float>(2.0f, 3.0f));
+            hole.closeSubPath();
+            g.setColour(Colours::black.withAlpha(0.35f));
+            g.fillPath(hole);
+            g.setColour(Colours::black.withAlpha(0.5f));
+            g.strokePath(c, PathStrokeType(0.9f));
+            g.strokePath(ring, PathStrokeType(0.8f));
+            g.setColour(Colours::white.withAlpha(0.32f));
+            g.strokePath(c, PathStrokeType(0.4f), AffineTransform::translation(0.3f, -0.3f));
+            g.setColour(Colours::white.withAlpha(0.24f));
+            g.strokePath(ring, PathStrokeType(0.35f), AffineTransform::translation(0.3f, -0.3f));
+            g.setColour(Colours::white.withAlpha(0.45f));
+            g.strokePath(hole, PathStrokeType(0.5f));
+            g.setColour(Colours::white.withAlpha(0.25f));
+            g.fillEllipse(Rectangle<float>(3.0f, 3.0f).withCentre(hit));
+        }
+    }
     Panel &pn;
-    float shown = 0.0f, target = 0.0f;
+    Image face, glass;
+    float shown = 0.0f, target = 0.0f, light = 0.0f;
+    int wait = 40, burst = 0;
+    bool steady = false;
+    Random rnd {1313};
 };
 } // namespace
 
@@ -1560,14 +1917,68 @@ Fr4nkyPanel::~Fr4nkyPanel()
     setLookAndFeel(nullptr);
 }
 
+/* a control's place on its part where the donor changes the layout: FILTER's DRIVE in the middle when it is alone;
+ * the CHORUS laid out for what its donor has (PROBLEM 6 and F1VE: three knobs, PIPAPO: two choices and four knobs) */
+struct Geo {
+    float x, y, size;
+};
+static Geo geoOf(const Panel &pn, const CDef &d)
+{
+    if (d.param == F_DRIVE) {
+        const int f = fltSrc((int)pn.proc.value(FLT_SRC));
+        if (f != S_PP && f != S_AR)
+            return {450.0f, d.y, d.size};
+    }
+    if (d.mod == Panel::M_CH) {
+        const int c = (int)pn.proc.value(CH_SRC);
+        if (c == 2 || c == 3)
+            switch (d.param) {
+            case CH_RATE: return {72.0f, 104.0f, 64.0f};
+            case CH_DEPTH: return {168.0f, 104.0f, 64.0f};
+            case CH_MIX: return {120.0f, 196.0f, 64.0f};
+            default: break;
+            }
+        switch (d.param) {                           /* PIPAPO's */
+        case CH_TYPE: return {64.0f, 76.0f, 24.0f};
+        case CH_MODE: return {172.0f, 76.0f, 24.0f};
+        case CH_RATE: return {52.0f, 140.0f, 52.0f};
+        case CH_DEPTH: return {120.0f, 140.0f, 52.0f};
+        case CH_FB: return {188.0f, 140.0f, 52.0f};
+        case CH_MIX: return {120.0f, 212.0f, 52.0f};
+        default: break;
+        }
+    }
+    if (d.mod == Panel::M_RV) {                      /* REVERB: four knobs in a square (TIMEZONE: its era above them) */
+        const bool tz = (int)pn.proc.value(RV_SRC) == 3;
+        const float y0 = tz ? 124.0f : 104.0f, y1 = tz ? 198.0f : 196.0f, z = tz ? 54.0f : 64.0f;
+        switch (d.param) {
+        case RV_ERA: return {120.0f, 66.0f, 24.0f};
+        case RV_MIX: return {72.0f, y0, z};
+        case RV_DECAY: return {168.0f, y0, z};
+        case RV_MORPH: return {72.0f, y1, z};
+        case RV_PRE: return {168.0f, y1, z};
+        default: break;
+        }
+    }
+    if (d.mod == Panel::M_LF)                        /* LO-FI: two above, one between them below */
+        switch (d.param) {
+        case LF_WOW: return {50.0f, 104.0f, 56.0f};
+        case LF_DEPTH: return {120.0f, 104.0f, 56.0f};
+        case LF_DRIVE: return {85.0f, 196.0f, 56.0f};
+        default: break;
+        }
+    return {d.x, d.y, d.size};
+}
+
 static Rectangle<float> boundsOf(const Panel &pn, const CDef &d)
 {
     auto mr = pn.moduleRect(d.mod);
-    const float cx = mr.getX() + d.x, cy = mr.getY() + d.y;
+    const auto gm = geoOf(pn, d);
+    const float cx = mr.getX() + gm.x, cy = mr.getY() + gm.y;
     switch (d.kind) {
-    case CK_KNOB: return Rectangle<float>(d.size, d.size).withCentre({cx, cy});
-    case CK_BTN: return Rectangle<float>(d.size * 1.5f, d.size).withCentre({cx, cy});
-    default: return Rectangle<float>(d.w, d.size).withCentre({cx, cy});
+    case CK_KNOB: return Rectangle<float>(gm.size, gm.size).withCentre({cx, cy});
+    case CK_BTN: return Rectangle<float>(gm.size * 1.5f, gm.size).withCentre({cx, cy}).withTop(cy - gm.size * 0.5f - (BTN_TOP - 9.0f));   /* (taller upward: air between the LED and the body) */
+    default: return Rectangle<float>(d.w, gm.size).withCentre({cx, cy});
     }
 }
 
@@ -1683,10 +2094,47 @@ void Fr4nkyPanel::layoutControls()
     sparks->setBounds(0, 0, W, H);
     addAndMakeVisible(*sparks);
     owned.push_back(std::move(sparks));
+    auto ub = std::make_unique<UnlockBanner>();
+    ub->setBounds(W - UnlockBanner::TW - 12, 0, UnlockBanner::TW, UnlockBanner::TH + 20);   /* (top right: its slide room) */
+    addChildComponent(*ub);
+    banner = ub.get();
+    owned.push_back(std::move(ub));
+}
+
+void Fr4nkyPanel::showBannerForShot(const String &part, const String &how)
+{
+    if (auto *b = dynamic_cast<UnlockBanner *>(banner))
+        b->show(part, how), b->settleForShot();
 }
 
 void Fr4nkyPanel::timerCallback()
 {
+    /* the lab's loot: time in the lab and on this patch; a prize won shows its banner */
+    {
+        const double now = Time::getMillisecondCounterHiRes();
+        if (lootSerial != proc.presetSerial.load()) {
+            lootSerial = proc.presetSerial.load();
+            onPatch = 0.0;
+        }
+        if (lootAt > 0.0 && now - lootAt >= 1000.0) {
+            const double dt = jmin(5.0, (now - lootAt) / 1000.0);   /* (a long gap: the host stalled, not time spent) */
+            onPatch += dt;
+            loot->spent(dt, onPatch);
+            for (int sp : {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, DR_SRC})
+                if (const int c = (int)proc.value(sp); c > 0 || sp == OSC_SRC || sp == FLT_SRC)
+                    loot->present(sp, c);   /* (a part in its slot: used) */
+            lootAt = now;
+        } else if (lootAt <= 0.0)
+            lootAt = now;
+        for (int i : loot->takeNew())
+            if (auto *b = dynamic_cast<UnlockBanner *>(banner)) {
+                String how = fk::Loot::prize(i).how;
+                for (int p = Fr4nkyProcessor::OPEN_PRESETS; p < presetCount(); p++)   /* (it freed a factory monster too) */
+                    if (Fr4nkyProcessor::presetPartsNeeded(p) == loot->wonCount())
+                        how += "  +  preset " + String(preset(p).name).toUpperCase();
+                b->show(fk::Loot::prize(i).part, how);
+            }
+    }
     /* a slot's donor changed (or a choice the drawing follows): the panel drawn again, the controls the part doesn't
      * have hidden */
     static const int WATCH[] = {OSC_SRC, FLT_SRC, PM_SRC, MOD_SRC, DS_SRC, CH_SRC, LF_SRC, DL_SRC, RV_SRC, SX_SRC, MS_SRC, SX_L, DR_SRC, FX_ORDER};
@@ -1721,9 +2169,17 @@ void Fr4nkyPanel::timerCallback()
     }
     for (auto *l : live)
         l->poll();
+    /* a knob moved outside the window (a controller's MIDI learn, the host's automation): shown like a turn */
+    if (int i = watch.poll(proc); i >= 0 && i < proc.getParameters().size())
+        for (auto &c : owned)
+            if (auto *k = dynamic_cast<Knob *>(c.get()); k != nullptr && k->isVisible()
+                                                         && (AudioProcessorParameter *)proc.param(k->def.param) == proc.getParameters()[i]) {
+                touch(k->def.param, k->getBounds());
+                break;
+            }
     if (shownParam >= 0 && Time::getMillisecondCounterHiRes() - shownAt > 1400.0) {
         shownParam = -1;
-        repaint();
+        repaint(shownBox);   /* (only where the box was: the whole panel would be a long frame) */
     }
 }
 
@@ -1732,7 +2188,11 @@ void Fr4nkyPanel::touch(int p, Rectangle<int> at)
     shownParam = p;
     shownAt = Time::getMillisecondCounterHiRes();
     shownNear = at;
-    repaint(at.expanded(90, 40));
+    const auto box = valueBox().getSmallestIntegerContainer().expanded(2);
+    if (!shownBox.isEmpty() && shownBox != box)
+        repaint(shownBox);   /* (the old box goes, the new one comes: two small areas, not their union) */
+    repaint(box);
+    shownBox = box;
 }
 
 juce::String Fr4nkyPanel::valueText(int p) const
@@ -1749,6 +2209,8 @@ juce::String Fr4nkyPanel::valueText(int p) const
         return b;
     }
     const auto &i = info(p);
+    if (p == LS_SPLIT)   /* (a note: C3 is MIDI 60) */
+        return MidiMessage::getMidiNoteName((int)v, true, true, 4);
     if (p == O_TUNE_B)
         return (v > 0 ? "+" : "") + String((int)v) + " st";
     if (p == O_FINE_B)
@@ -1760,15 +2222,21 @@ juce::String Fr4nkyPanel::valueText(int p) const
     return String((int)std::lround((v - i.lo) / (i.hi - i.lo) * 100.0f)) + " %";
 }
 
+Rectangle<float> Fr4nkyPanel::valueBox() const
+{
+    String t = String(info(shownParam).name).toUpperCase() + "  " + valueText(shownParam);
+    float w = rvui::textWidth(rvui::font(Face::label, 14.0f), t) + 20.0f;
+    auto r = Rectangle<float>(w, 24.0f).withCentre({(float)shownNear.getCentreX(), (float)shownNear.getY() - 16.0f});
+    return r.withX(jlimit(4.0f, (float)W - w - 4.0f, r.getX())).withY(jmax(4.0f, r.getY()));
+}
+
 void Fr4nkyPanel::paintOverChildren(Graphics &g)
 {
     if (shownParam < 0)
         return;
     String t = String(info(shownParam).name).toUpperCase() + "  " + valueText(shownParam);
     auto f = rvui::font(Face::label, 14.0f);
-    float w = rvui::textWidth(f, t) + 20.0f;
-    auto r = Rectangle<float>(w, 24.0f).withCentre({(float)shownNear.getCentreX(), (float)shownNear.getY() - 16.0f});
-    r = r.withX(jlimit(4.0f, (float)W - w - 4.0f, r.getX())).withY(jmax(4.0f, r.getY()));
+    auto r = valueBox();
     g.setColour(Colours::black.withAlpha(0.82f));
     g.fillRoundedRectangle(r, 5.0f);
     g.setColour(Colour(0xff9dff6a).withAlpha(0.6f));
@@ -2217,18 +2685,19 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         if (lb.isEmpty() || d.kind == CK_READ)
             continue;
         const int fsrc = fltSrc((int)proc.value(FLT_SRC));
-        if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
+        if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR && fsrc != S_MT) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
             continue;
-        float cx = r.getX() + d.x, cy = r.getY() + d.y;
-        float fs = d.size >= 60 ? 13.5f : (d.size >= 44 ? 13.0f : 12.0f);
+        const auto gm = geoOf(*this, d);
+        float cx = r.getX() + gm.x, cy = r.getY() + gm.y;
+        float fs = gm.size >= 60 ? 13.5f : (gm.size >= 44 ? 13.0f : 12.0f);
         g.setFont(rvui::font(Face::label, fs));
         Rectangle<float> lr;
         if (d.kind == CK_KNOB)
-            lr = Rectangle<float>(110.0f, 16.0f).withCentre({cx, cy + d.size * 0.5f + 6.0f});
+            lr = Rectangle<float>(110.0f, 16.0f).withCentre({cx, cy + gm.size * 0.5f + 6.0f});
         else if (d.kind == CK_BTN)
-            lr = Rectangle<float>(80.0f, 15.0f).withCentre({cx, cy + d.size * 0.5f + 9.0f});
+            lr = Rectangle<float>(80.0f, 15.0f).withCentre({cx, cy + gm.size * 0.5f + 9.0f});
         else
-            lr = Rectangle<float>(d.w, 15.0f).withCentre({cx, cy - d.size * 0.5f - 9.0f});
+            lr = Rectangle<float>(d.w, 15.0f).withCentre({cx, cy - gm.size * 0.5f - 9.0f});
         g.drawFittedText(lb, lr.toNearestInt(), Justification::centred, 1, 0.85f);
     }
     /* the groups' names */
@@ -2308,7 +2777,13 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
             keepOut.push_back(c->getBounds().toFloat().expanded(4.0f));
     rvart::lampFalloff(g, face);
     rvart::wear(g, face, 1.0f / sc, {moduleRect(M_FLT).getTopLeft() + Point<float>(120, 196), moduleRect(M_OSC).getTopLeft() + Point<float>(80, 108)}, keepOut);
-    rvart::lampReflection(g, face, 1.0f / sc);
+    {   /* the lab lamp in the metal (made once per size, drawn under the controls) */
+        const float d = jmin(sc, 1.5f);
+        const int lw = jmax(1, (int)(face.getWidth() * d)), lh = jmax(1, (int)(face.getHeight() * d));
+        if (lampLayer.getWidth() != lw || lampLayer.getHeight() != lh)
+            lampLayer = labLampLayer(lw, lh, d);
+        g.drawImage(lampLayer, face, RectanglePlacement::stretchToFit);
+    }
     /* the knobs and buttons, rendered with their shadows (each a little different); their lines and lights drawn by
      * themselves on top */
     int ks = 1;
@@ -2341,7 +2816,7 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
                 rvart::knobBody(g, Knob::capOf(bb), ks, st.knob);
             ks++;
         } else if (auto *bt = dynamic_cast<Btn *>(c)) {
-            rvart::buttonBody(g, bb.withTrimmedTop(9.0f).reduced(2.0f, 0.0f), 1, false, ks++);
+            rvart::buttonBody(g, bb.withTrimmedTop(BTN_TOP).reduced(2.0f, 0.0f), 1, false, ks++);
             ignoreUnused(bt);
         }
     }
@@ -2367,7 +2842,29 @@ std::vector<szoom::Section> Fr4nkyPanel::zoomSections()
     return szoom::collect([this](Graphics &g) { paintBackground(g, 1.0f); });
 }
 
+namespace
+{
+/* the manual's words for a control: its part's name in front (the manual's sections), the envelopes by their own name */
+String tipKey(const Fr4nkyPanel &pn, const CDef &d)
+{
+    static const char *const TAG[Fr4nkyPanel::NMODULE] = {"OSC", "POLY MOD", "FILTER", "", "LFO", "MOD", "GLOBAL", "DIST", "CHORUS",
+                                                        "LO-FI", "DELAY", "REVERB", "FX", "MASTER", "DRONE", "PLATES"};
+    if (d.mod == Fr4nkyPanel::M_ENV)
+        return String(info(d.param).name);   /* ("Filter Env Attack", "Amp Env Release") */
+    String l = d.param == O_CHAR ? String("CHARACTER") : d.param == O_WAVE_A ? String("WAVE A") : d.param == O_WAVE_B ? String("WAVE B")
+                                                                                                          : labelOf(pn, d);
+    if (l.isEmpty())
+        l = info(d.param).name;
+    const String tag = TAG[jlimit(0, Fr4nkyPanel::NMODULE - 1, d.mod)];
+    if (l.startsWithIgnoreCase(tag) || l.startsWithIgnoreCase("SOLARIUM"))   /* ("Mod 1 Source", "Reverb Era": named already) */
+        return l;
+    return tag + " " + l;
+}
+} // namespace
+
 /* ======================================================================================= the editor === */
+/* the ? button: in the header between the lab's name and the lightning (fractions of the window) */
+static constexpr float HELP_X = 547.0f / Fr4nkyPanel::W, HELP_Y = 42.0f / Fr4nkyPanel::H, HELP_D = 24.0f / Fr4nkyPanel::W;
 Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(p), panel(p)
 {
     addAndMakeVisible(panel);
@@ -2390,7 +2887,31 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
     s = jlimit(0.4, jmax(0.4, screenMax), s);
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
+    help.withManual(kManual, "FR4NKY");
+    addAndMakeVisible(help);
+    help.place(HELP_X, HELP_Y, HELP_D);
+    tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
+        swtd::Found f;
+        const CDef *d = nullptr;
+        if (auto *k = dynamic_cast<Knob *>(&c)) d = &k->def;
+        else if (auto *b = dynamic_cast<Btn *>(&c)) d = &b->def;
+        else if (auto *s = dynamic_cast<Sel *>(&c)) d = &s->def;
+        else if (auto *r = dynamic_cast<Readout *>(&c)) d = &r->def;
+        if (d != nullptr) {
+            f.param = proc.param(d->param);
+            f.label = tipKey(panel, *d);
+        } else if (dynamic_cast<SlotPlate *>(&c) != nullptr) {
+            f.label = "FROM";
+        } else if (dynamic_cast<TouchPlates *>(&c) != nullptr)
+            f.label = "TOUCH PLATES";
+        else if (auto *bar = dynamic_cast<PresetBar *>(&c)) {
+            const auto q = pt.toFloat();
+            f.label = bar->shareBox().contains(q) ? "SHARE" : bar->saveBox().contains(q) ? "SAVE" : String();
+        }
+        return f;
+    });
 }
+
 
 Fr4nkyEditor::~Fr4nkyEditor() = default;
 
@@ -2398,6 +2919,7 @@ void Fr4nkyEditor::resized()
 {
     float s = (float)getWidth() / (float)Fr4nkyPanel::W;
     zoom.resized();
+    help.place(HELP_X, HELP_Y, HELP_D);
     if (!sized)
         return;
     proc.uiScale = s;

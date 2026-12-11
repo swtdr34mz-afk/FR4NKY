@@ -61,10 +61,130 @@ static void check(const char *what, const Result &r, float lo = 0.01f)
     }
 }
 
+/* a knob turned slowly in small host blocks (like a hand): the sound's steps at the block edges against inside them
+   (1: smooth; a zipper, the crackle of an unsmoothed control, is well above) */
+static bool juce_like_prefix(const char *a, const char *b) { return std::strncmp(a, b, std::strlen(b)) == 0; }
+static double zipRatio(int k, int flt)
+{
+    const std::vector<std::pair<int, float>> base = {{DS_SRC, 1}, {CH_SRC, 2}, {LF_SRC, 1}, {DL_SRC, 1}, {RV_SRC, 3}, {SX_SRC, 1},
+        {MS_SRC, 1}, {PM_SRC, 1}, {MOD_SRC, 1}, {DR_SRC, 1}, {O_MIX, 0.5f}, {F_ENV, 0.2f}, {F_DRIVE, 0.6f}, {AE_S, 0.8f}, {DS_AMT, 0.5f}};
+    const char *fl = flt >= 0 ? "" : nullptr;
+            const auto &in = info(k);
+    Engine x;
+    for (int p = 0; p < NP; p++)
+        x.setParam(p, preset(0).v[p]);
+    for (auto &kv : base)
+        x.setParam(kv.first, kv.second);
+    if (fl)
+        x.setParam(FLT_SRC, (float)flt);
+    if (const char *e = std::getenv("FR4NKY_ZIPRV"))
+        x.setParam(RV_SRC, (float)std::atoi(e));
+    if (const char *e = std::getenv("FR4NKY_ZIPCH"))
+        x.setParam(CH_SRC, (float)std::atoi(e));
+    x.prepare(48000.0, 64);
+    for (int n : {48, 55, 60, 64})
+        x.noteOn(n, 0.8f);
+    std::vector<float> L(64), R(64);
+    double bd = 0, ot = 0;
+    int nb = 0, no = 0;
+    float p1 = 0, p2 = 0, p3 = 0;
+    const int blocks = 2 * 48000 / 64;
+    for (int b = 0; b < blocks + 750; b++) {
+        if (b >= 750) {   /* (after the attack) */
+            float t = (float)(b - 750) / blocks, u = 0.5f - 0.5f * std::cos(t * 6.2832f);
+            float v = std::round((0.2f + 0.6f * u) * 220.0f) / 220.0f;
+            x.setParam(k, in.lo + (in.hi - in.lo) * v);
+        }
+        x.render(L.data(), R.data(), 64);
+        for (int i = 0; i < 64; i++) {
+            float y = L[(size_t)i], d = std::fabs(y - 3 * p1 + 3 * p2 - p3);
+            p3 = p2, p2 = p1, p1 = y;
+            if (b < 750)
+                continue;
+            if (i <= 2)
+                bd += d, nb++;
+            else if (i > 6 && i < 58)
+                ot += d, no++;
+        }
+    }
+    return (bd / nb) / (ot / no + 1e-12);
+}
+
 int main()
 {
     auto t0 = std::chrono::steady_clock::now();
     Engine e;
+    if (std::getenv("FR4NKY_ZIP")) {
+        const char *fl = std::getenv("FR4NKY_ZIPFLT");
+        for (int k = 0; k < NP; k++)
+            if (info(k).kind == K_KNOB && (!std::getenv("FR4NKY_ZIPONLY") || juce_like_prefix(info(k).id, std::getenv("FR4NKY_ZIPONLY")))) {
+                double r = zipRatio(k, fl ? std::atoi(fl) : -1);
+                std::printf("%s %-12s %-24s edge/inside %.2f\n", r > 1.15 ? "ZIP" : "   ", info(k).id, info(k).name, r);
+            }
+        return 0;
+    }
+    if (std::getenv("FR4NKY_SWEEP")) {
+        /* every parameter, low against high, in a patch where it should matter: how much the sound changes */
+        auto render = [](const std::vector<std::pair<int, float>> &set, int k, float v, std::vector<float> &out) {
+            Engine x;
+            for (int p = 0; p < NP; p++)
+                x.setParam(p, preset(0).v[p]);
+            for (auto &kv : set)
+                x.setParam(kv.first, kv.second);
+            if (k >= 0)
+                x.setParam(k, v);
+            x.prepare(48000.0, 512);
+            const bool more = std::getenv("FR4NKY_SWEEP2") != nullptr;
+            if (more) {   /* (the context some controls need: ten keys, bend, the wheel) */
+                for (int n : {36, 43, 48, 52, 55, 59, 60, 64, 67, 71})
+                    x.noteOn(n, 0.8f);
+                x.bend(0.5f);
+                x.modWheel(0.7f);
+            } else
+                for (int n : {48, 55, 60, 64})
+                    x.noteOn(n, 0.8f);
+            x.stage2.platesDown.store(1u | 1u << 4);
+            std::vector<float> L(512), R(512);
+            out.clear();
+            for (int b = 0; b < 48000 / 512; b++) {
+                if (b == 60) {
+                    for (int n : {36, 43, 48, 52, 55, 59, 60, 64, 67, 71})
+                        x.noteOff(n);
+                    x.stage2.platesDown.store(0u);
+                }
+                x.render(L.data(), R.data(), 512);
+                for (int i = 0; i < 512; i++)
+                    out.push_back(L[(size_t)i]), out.push_back(R[(size_t)i]);
+            }
+        };
+        const std::vector<std::pair<int, float>> base = {{DS_SRC, 1}, {CH_SRC, 2}, {LF_SRC, 1}, {DL_SRC, 1}, {RV_SRC, 3}, {SX_SRC, 1},
+            {MS_SRC, 1}, {PM_SRC, 1}, {MOD_SRC, 1}, {DR_SRC, 1}, {O_MIX, 0.5f}, {F_ENV, 0.4f}, {M1_AMT, 0.5f}, {M2_AMT, 0.5f}, {M3_AMT, 0.5f},
+            {M4_SRC, 1}, {M4_DST, 1}, {M4_AMT, 0.5f}, {MS_BLEND, 1.0f}, {PL_LEVEL, 0.7f}};
+        std::vector<float> a, b;
+        for (int k = 0; k < NP; k++) {
+            auto set = base;
+            const auto &in = info(k);
+            if (k == CH_TYPE || k == CH_MODE || k == CH_FB) set.push_back({CH_SRC, 1});
+            if (k == F_POST) set.push_back({FLT_SRC, 2});
+            if (std::getenv("FR4NKY_SWEEP2"))
+                for (auto kv : std::initializer_list<std::pair<int, float>>{{AE_S, 0.5f}, {G_UNISON, 1}, {PM_FENV, 0.6f}, {PM_OSCB, 0.6f}})
+                    if (kv.first != k) set.push_back(kv);
+            if (k == F_SPREAD) set.push_back({FLT_SRC, 6});
+            float lo = in.lo, hi = in.hi;
+            render(set, k, lo, a);
+            render(set, k, hi, b);
+            double d = 0, m = 0, sd = 0;
+            for (size_t i = 0; i < a.size(); i++) {
+                d += (a[i] - b[i]) * (a[i] - b[i]);
+                m += a[i] * a[i];
+            }
+            for (size_t i = 0; i + 1 < a.size(); i += 2)   /* (the stereo side: what pan and width change) */
+                sd += std::fabs((a[i] - a[i + 1]) - (b[i] - b[i + 1]));
+            std::printf("%-12s %-24s diff %8.4f  side %10.2f\n", in.id, in.name, std::sqrt(d / (m + 1e-12)), sd);
+        }
+        return 0;
+    }
+
     char name[128];
     /* the factory monsters, at three rates */
     for (int p = 0; p < presetCount(); p++)
@@ -207,8 +327,11 @@ int main()
             }
         }
         e.prepare(48000.0, 512);
-        for (int n : {48, 55, 60, 64})
-            e.noteOn(n, 0.8f);
+        if (const char *one = std::getenv("FR4NKY_NOTE"))
+            e.noteOn(std::atoi(one), 0.8f);
+        else
+            for (int n : {48, 55, 60, 64})
+                e.noteOn(n, 0.8f);
         if (!std::getenv("FR4NKY_NOPLATES"))
             e.stage2.platesDown.store(1u | 1u << 4);
         if (std::getenv("FR4NKY_ONLYPLATES"))
@@ -217,8 +340,18 @@ int main()
         std::vector<float> L(512), R(512);
         FILE *f = std::fopen("/tmp/probe.raw", "wb");
         float prev = 0.0f;
-        for (int b = 0; b < 20 * 48000 / 512; b++) {
-            e.render(L.data(), R.data(), 512);
+        double busy = 0.0;
+        const int secs = std::getenv("FR4NKY_SECS") ? std::atoi(std::getenv("FR4NKY_SECS")) : 20;
+        for (int b = 0; b < secs * 48000 / 512; b++) {
+            const auto t0 = std::chrono::steady_clock::now();
+            if (const char *cs = std::getenv("FR4NKY_CUTSWEEP")) {   /* the cutoff moved like a hand on the knob, in small host blocks */
+                for (int q = 0; q < 512; q += 64) {
+                    e.setParam(std::getenv("FR4NKY_SWEEPP") ? std::atoi(std::getenv("FR4NKY_SWEEPP")) : (int)F_CUT, std::round((0.35f + 0.3f * std::sin((b * 512 + q) / 48000.0f * 6.2832f * (float)std::atof(cs))) * 220.0f) / 220.0f);
+                    e.render(L.data() + q, R.data() + q, 64);
+                }
+            } else
+                e.render(L.data(), R.data(), 512);
+            busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             for (int i = 0; i < 512; i++) { std::fwrite(&L[(size_t)i], 4, 1, f); std::fwrite(&R[(size_t)i], 4, 1, f); }
             for (int i = 0; i < 512; i++) {
                 const float dlt = std::fabs(L[(size_t)i] - prev);
@@ -228,6 +361,7 @@ int main()
             }
         }
         std::fclose(f);
+        std::printf("probe cpu: %.1f %% of real time\n", busy / secs * 100.0);
         return 0;
     }
     /* stage 2: every drone program of every donor sounds by itself (no key), stays finite and below 0 dBFS;
@@ -235,7 +369,7 @@ int main()
     {
         for (int k = 0; k < NP; k++)
             e.setParam(k, info(k).def);
-        for (int src = DR_DROHNE; src <= DR_FIKH; src++)
+        for (int src = DR_DROHNE; src <= DR_COLLAPSE; src++)
             for (int p = 0; p < droneProgCount(src); p++) {
                 e.setParam(DR_SRC, (float)src);
                 e.setParam(DR_PROG, (float)p);
@@ -270,6 +404,75 @@ int main()
             std::printf("drone cutoff: highs open %.4g, at 0.25 %.4g\n", open, low);
             check("drone cutoff takes the highs away", r);
             e.setParam(DR_CUT, 1.0f);
+        }
+        /* LOW SPLIT: a key under the split point sounds an octave down on its own voice, at its LEVEL; off at 0 */
+        {
+            auto low = [&](float level) {
+                Engine x;
+                for (int p = 0; p < NP; p++)
+                    x.setParam(p, preset(0).v[p]);
+                x.setParam(LS_LEVEL, level);
+                x.prepare(48000.0, 512);
+                x.noteOn(40, 0.8f);
+                std::vector<float> L(512), R(512);
+                double s = 0;
+                for (int b = 0; b < 40; b++) {
+                    x.render(L.data(), R.data(), 512);
+                    for (float y : L) s += (double)y * y;
+                }
+                return std::sqrt(s);
+            };
+            const double off = low(0.0f), on = low(1.0f), half = low(0.5f);
+            Result r;
+            r.finite = on > 0.0 && off > 0.0 && half < on * 0.75 && half > on * 0.3;
+            r.peak = 0.5f;
+            std::printf("low split: off %.3g, level 1 %.3g, level 0.5 %.3g\n", off, on, half);
+            check("LOW SPLIT plays the bass at its level", r);
+        }
+        /* no zipper: F1VE's DRIVE (it crackled while turned), the delay's MIX, SOLARIUM FX's BLEND, the cutoff */
+        {
+            const int ks[][2] = {{F_DRIVE, 5}, {DL_MIX, 0}, {SX_MIX, 0}, {F_CUT, 5}};
+            for (auto &kf : ks) {
+                double r = zipRatio(kf[0], kf[1]);
+                Result z;
+                z.finite = r < 1.12;
+                z.peak = 0.5f;
+                std::printf("zipper %s: %.2f\n", info(kf[0]).id, r);
+                check("a knob turned by hand doesn't crackle", z);
+            }
+        }
+        /* PROBLEM 6's chorus stays clean after minutes (its write index once grew without end: as a float it lost
+           its fraction and the delay read stepped, a crackle that got worse the longer the plugin ran) */
+        {
+            for (int k = 0; k < NP; k++)
+                e.setParam(k, preset(0).v[k]);
+            e.setParam(CH_SRC, 2), e.setParam(CH_RATE, 0.76f), e.setParam(CH_DEPTH, 0.65f), e.setParam(CH_MIX, 0.68f);
+            e.setParam(F_CUT, 0.3f);
+            e.prepare(48000.0, 512);
+            for (int n : {48, 55, 60})
+                e.noteOn(n, 0.8f);
+            std::vector<float> L(512), R(512);
+            float x1 = 0, x2 = 0, x3 = 0;
+            double early = 0.0, late = 0.0;
+            const int blocks = 200 * 48000 / 512;
+            for (int b = 0; b < blocks; b++) {
+                e.render(L.data(), R.data(), 512);
+                for (int i = 0; i < 512; i++) {
+                    const float x = L[(size_t)i], d3 = x - 3 * x1 + 3 * x2 - x3;
+                    x3 = x2, x2 = x1, x1 = x;
+                    if (b >= 5 * 48000 / 512 && b < 15 * 48000 / 512)
+                        early += (double)d3 * d3;
+                    if (b >= blocks - 10 * 48000 / 512)
+                        late += (double)d3 * d3;
+                }
+            }
+            Result r;
+            r.finite = early > 0.0 && late < early * 3.0;
+            r.peak = 0.5f;
+            std::printf("P6 chorus after 3 min: grit %.3g (start %.3g)\n", late, early);
+            check("PROBLEM 6 chorus stays clean after minutes", r);
+            for (int n : {48, 55, 60})
+                e.noteOff(n);
         }
         e.setParam(DR_SRC, 0);
         e.prepare(48000.0, 512);

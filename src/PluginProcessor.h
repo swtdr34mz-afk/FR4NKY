@@ -48,13 +48,20 @@ public:
     void setValue(int p, float plain);
 
     /* presets: the factory's and the user's own (files) */
-    juce::String presetName{"Neckbolt Brass"};
+    juce::String presetName{"Init Patch"};
     std::atomic<int> presetSerial{0};                 /* (the editor: a preset came in) */
     juce::File userPresetDir() const;
     juce::Array<juce::File> userPresets() const;
     void loadFactory(int i);
+    juce::String presetNeeds(int i) const;
+    static int presetPartsNeeded(int i);
+    static constexpr int OPEN_PRESETS = 4;   /* (INIT and the first three)*/
     bool loadUser(const juce::File &f);
     bool saveUser(const juce::String &name);
+    /* SHARE: the patch and the last 10 seconds of what it played, as two files in a folder of their own (for the
+       Discord channel user-patches); false and why, when there is nothing to share */
+    bool share(juce::File &wav, juce::File &patch, juce::String &why);
+    static constexpr double SHARE_SECONDS = 10.0;
     void stepPreset(int d);                           /* the arrows: through the factory's, then the user's */
 
     /* the editor's size, kept with the project */
@@ -63,6 +70,12 @@ public:
     /* for the panel */
     std::atomic<int> voicesOn{0};
     std::atomic<float> lfoNow{0.0f}, compGr{0.0f}, outLevel{0.0f};
+    bool asleep = false, wasPlaying = false;   /* (audio thread only: the sleep when nothing sounds) */
+    int quietSamples = 0;
+    double lastSig = -1.0;
+    std::vector<float> recL, recR;                  /* (the last 10 seconds out, round and round) */
+    std::atomic<int> recW{0};
+    double recRate = 48000.0;
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();

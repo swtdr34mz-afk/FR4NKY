@@ -8,8 +8,8 @@
 namespace fk
 {
 /* the donors: the plugins a part can come from */
-enum Src { S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL, S_F5, S_AR, S_YR, NSRC };
-constexpr int NOSC_SRC = 7, NFLT_SRC = 7;
+enum Src { S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL, S_F5, S_AR, S_YR, S_DR, S_MT, NSRC };
+constexpr int NOSC_SRC = 8, NFLT_SRC = 8;
 int oscSrc(int choice);              /* the OSC slot's choice > its donor */
 int fltSrc(int choice);              /* the FILTER slot's */
 
@@ -56,6 +56,7 @@ enum Param {
     FX_ORDER,                         /* the effects' order: a permutation of DIST..SOL FX (MASTER stays last) */
     DR_CUT,                           /* the drone's low-pass (added last: older projects keep their parameter numbers) */
     L_RETRIG, L2_RETRIG,              /* the LFOs start over with each key */
+    LS_OCT, LS_SPLIT, LS_LEVEL,       /* LOW SPLIT: a mono bass voice under the split point (LEVEL 0: off) */
     NP
 };
 
@@ -85,7 +86,7 @@ constexpr int NSOLFX = 24;
 constexpr int NFXORDER = 6;           /* 0 DIST, 1 CHORUS, 2 LO-FI, 3 DELAY, 4 REVERB, 5 SOL FX */
 void fxOrder(int index, int out[NFXORDER]);          /* the permutation's number -> the effects in order */
 int fxOrderIndex(const int order[NFXORDER]);         /* and back */
-enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, NDRONE };
+enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, DR_COLLAPSE, NDRONE };
 int droneProgCount(int src);          /* the donor's programs (FIKH-ST: its algorithms) */
 const char *droneProgName(int src, int prog);
 } // namespace fk
