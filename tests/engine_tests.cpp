@@ -217,8 +217,12 @@ int main()
         std::vector<float> L(512), R(512);
         FILE *f = std::fopen("/tmp/probe.raw", "wb");
         float prev = 0.0f;
-        for (int b = 0; b < 20 * 48000 / 512; b++) {
+        double busy = 0.0;
+        const int secs = std::getenv("FR4NKY_SECS") ? std::atoi(std::getenv("FR4NKY_SECS")) : 20;
+        for (int b = 0; b < secs * 48000 / 512; b++) {
+            const auto t0 = std::chrono::steady_clock::now();
             e.render(L.data(), R.data(), 512);
+            busy += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
             for (int i = 0; i < 512; i++) { std::fwrite(&L[(size_t)i], 4, 1, f); std::fwrite(&R[(size_t)i], 4, 1, f); }
             for (int i = 0; i < 512; i++) {
                 const float dlt = std::fabs(L[(size_t)i] - prev);
@@ -228,6 +232,7 @@ int main()
             }
         }
         std::fclose(f);
+        std::printf("probe cpu: %.1f %% of real time\n", busy / secs * 100.0);
         return 0;
     }
     /* stage 2: every drone program of every donor sounds by itself (no key), stays finite and below 0 dBFS;
@@ -270,6 +275,39 @@ int main()
             std::printf("drone cutoff: highs open %.4g, at 0.25 %.4g\n", open, low);
             check("drone cutoff takes the highs away", r);
             e.setParam(DR_CUT, 1.0f);
+        }
+        /* PROBLEM 6's chorus stays clean after minutes (its write index once grew without end: as a float it lost
+           its fraction and the delay read stepped, a crackle that got worse the longer the plugin ran) */
+        {
+            for (int k = 0; k < NP; k++)
+                e.setParam(k, preset(0).v[k]);
+            e.setParam(CH_SRC, 2), e.setParam(CH_RATE, 0.76f), e.setParam(CH_DEPTH, 0.65f), e.setParam(CH_MIX, 0.68f);
+            e.setParam(F_CUT, 0.3f);
+            e.prepare(48000.0, 512);
+            for (int n : {48, 55, 60})
+                e.noteOn(n, 0.8f);
+            std::vector<float> L(512), R(512);
+            float x1 = 0, x2 = 0, x3 = 0;
+            double early = 0.0, late = 0.0;
+            const int blocks = 200 * 48000 / 512;
+            for (int b = 0; b < blocks; b++) {
+                e.render(L.data(), R.data(), 512);
+                for (int i = 0; i < 512; i++) {
+                    const float x = L[(size_t)i], d3 = x - 3 * x1 + 3 * x2 - x3;
+                    x3 = x2, x2 = x1, x1 = x;
+                    if (b >= 5 * 48000 / 512 && b < 15 * 48000 / 512)
+                        early += (double)d3 * d3;
+                    if (b >= blocks - 10 * 48000 / 512)
+                        late += (double)d3 * d3;
+                }
+            }
+            Result r;
+            r.finite = early > 0.0 && late < early * 3.0;
+            r.peak = 0.5f;
+            std::printf("P6 chorus after 3 min: grit %.3g (start %.3g)\n", late, early);
+            check("PROBLEM 6 chorus stays clean after minutes", r);
+            for (int n : {48, 55, 60})
+                e.noteOff(n);
         }
         e.setParam(DR_SRC, 0);
         e.prepare(48000.0, 512);

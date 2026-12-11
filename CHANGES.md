@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- Fixed: the PROBLEM 6 chorus crackled more and more the longer the plugin ran (its delay read lost precision after a minute)
+- ARIA is called CRUISE in the slot menus (filter and delay)
 - Init Patch: a plain starting point (one saw, the PROBLEM 6 filter, every effect slot empty), first in the list and loaded on a fresh start
 - New: the lab's loot - some parts have to be earned: fit 3 different parts (DROHNE), save 2 presets (KONSEQUENT 73's filter), save 5 presets (YR-1998's oscillators), spend 5 minutes on one patch (TIMEZONE), spend 10 minutes in the lab (FIKH-ST). A locked part shows in its slot's menu how to earn it and how far along you are; presets and projects that already use it play as before
 - New: VCM - every voice has its own small, fixed character (a few cents, its filter a little brighter or darker, its envelopes, its level), always a little, more with VINTAGE

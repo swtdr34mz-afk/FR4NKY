@@ -12,17 +12,17 @@ namespace fk
 namespace
 {
 const char *const SRC_NAMES[NSRC] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T",
-                                     "SOLARIUM-23A", "F1VE", "ARIA", "YR-1998"};
+                                     "SOLARIUM-23A", "F1VE", "CRUISE", "YR-1998"};
 const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_YR, S_SOL};   /* (YR-1998's oscillators in SCH1T's place) */
 const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR};   /* (SCH1T's filter taken out)*/
 const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "YR-1998", "SOLARIUM-23A"};
-const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "ARIA"};
+const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "CRUISE"};
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
 const char *const C_DS[] = {"EMPTY", "DRUMFRUIT"};
 const char *const C_CH[] = {"EMPTY", "PIPAPO", "PROBLEM 6", "F1VE"};
 const char *const C_LF[] = {"EMPTY", "F1VE"};
-const char *const C_DL[] = {"EMPTY", "ARIA"};
+const char *const C_DL[] = {"EMPTY", "CRUISE"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE"};
 const char *const C_SX[] = {"EMPTY", "SOLARIUM-23A"};
 const char *const C_MS[] = {"EMPTY", "HEXENKESSEL"};

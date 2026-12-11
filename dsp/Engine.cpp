@@ -1283,7 +1283,7 @@ void Engine::fxRender(float *L, float *R, int n)
                     c.l[c.w & M] = L[i];
                     c.r[c.w & M] = R[i];
                     const float wl = rd(c.l, (0.0065f + 0.0042f * depth * tl) * sr), wr = rd(c.r, (0.0065f + 0.0042f * depth * tr) * sr);
-                    c.w++;
+                    c.w = (c.w + 1u) & M;   /* wrapped: a growing float index lost its fraction after a minute (crackle) */
                     c.lpl += (wl - c.lpl) * k;
                     c.lpr += (wr - c.lpr) * k;
                     const float l = L[i], r = R[i];
