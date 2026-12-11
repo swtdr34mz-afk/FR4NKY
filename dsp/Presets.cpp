@@ -19,6 +19,10 @@ struct Def {
     Set set;
 };
 const Def DEFS[] = {
+    /* a plain starting point: one saw through the PROBLEM 6 filter, no effects */
+    {"Init Patch", {{OSC_SRC, 0}, {FLT_SRC, 0}, {O_WAVE_A, 1.0f / 3}, {O_MIX, 0}, {O_FINE_B, 0}, {F_TYPE, 0}, {F_CUT, 0.7f},
+                    {F_RES, 0}, {F_ENV, 0}, {F_DRIVE, 0}, {F_VEL, 0}, {AE_A, 0}, {AE_D, 0.5f}, {AE_S, 1}, {AE_R, 0.25f},
+                    {DS_SRC, 0}, {CH_SRC, 0}, {LF_SRC, 0}, {DL_SRC, 0}, {RV_SRC, 0}, {SX_SRC, 0}, {DR_SRC, 0}}},
     {"Stitched Pad", {{G_VOLUME, 0.84f}, {OSC_SRC, 2}, {O_CHAR, 0.31f}, {O_WAVE_A, 0.2f}, {O_WAVE_B, 0.7f}, {O_FINE_B, 12}, {FLT_SRC, 6},
                       {F_TYPE, 0}, {F_CUT, 0.5f}, {F_RES, 0.25f}, {F_SPREAD, 0.45f}, {F_ENV, 0.15f}, {AE_A, 0.62f},
                       {AE_R, 0.66f}, {FE_A, 0.6f}, {MOD_SRC, 1}, {M1_SRC, MS_LFO2}, {M1_DST, MD_WAVE_A}, {M1_AMT, 0.5f},
