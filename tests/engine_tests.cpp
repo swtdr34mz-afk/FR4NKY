@@ -63,6 +63,7 @@ static void check(const char *what, const Result &r, float lo = 0.01f)
 
 /* a knob turned slowly in small host blocks (like a hand): the sound's steps at the block edges against inside them
    (1: smooth; a zipper, the crackle of an unsmoothed control, is well above) */
+static bool juce_like_prefix(const char *a, const char *b) { return std::strncmp(a, b, std::strlen(b)) == 0; }
 static double zipRatio(int k, int flt)
 {
     const std::vector<std::pair<int, float>> base = {{DS_SRC, 1}, {CH_SRC, 2}, {LF_SRC, 1}, {DL_SRC, 1}, {RV_SRC, 3}, {SX_SRC, 1},
@@ -76,6 +77,10 @@ static double zipRatio(int k, int flt)
         x.setParam(kv.first, kv.second);
     if (fl)
         x.setParam(FLT_SRC, (float)flt);
+    if (const char *e = std::getenv("FR4NKY_ZIPRV"))
+        x.setParam(RV_SRC, (float)std::atoi(e));
+    if (const char *e = std::getenv("FR4NKY_ZIPCH"))
+        x.setParam(CH_SRC, (float)std::atoi(e));
     x.prepare(48000.0, 64);
     for (int n : {48, 55, 60, 64})
         x.noteOn(n, 0.8f);
@@ -112,7 +117,7 @@ int main()
     if (std::getenv("FR4NKY_ZIP")) {
         const char *fl = std::getenv("FR4NKY_ZIPFLT");
         for (int k = 0; k < NP; k++)
-            if (info(k).kind == K_KNOB) {
+            if (info(k).kind == K_KNOB && (!std::getenv("FR4NKY_ZIPONLY") || juce_like_prefix(info(k).id, std::getenv("FR4NKY_ZIPONLY")))) {
                 double r = zipRatio(k, fl ? std::atoi(fl) : -1);
                 std::printf("%s %-12s %-24s edge/inside %.2f\n", r > 1.15 ? "ZIP" : "   ", info(k).id, info(k).name, r);
             }

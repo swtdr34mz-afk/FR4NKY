@@ -67,6 +67,9 @@ public:
     /* for the panel */
     std::atomic<int> voicesOn{0};
     std::atomic<float> lfoNow{0.0f}, compGr{0.0f}, outLevel{0.0f};
+    bool asleep = false, wasPlaying = false;   /* (audio thread only: the sleep when nothing sounds) */
+    int quietSamples = 0;
+    double lastSig = -1.0;
     std::vector<float> recL, recR;                  /* (the last 10 seconds out, round and round) */
     std::atomic<int> recW{0};
     double recRate = 48000.0;

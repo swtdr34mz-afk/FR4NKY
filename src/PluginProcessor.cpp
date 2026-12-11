@@ -96,10 +96,28 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     juce::ScopedNoDenormals nd;
     for (int p = 0; p < NP; p++)
         engine.setParam(p, raw[(size_t)p]->load());
+    bool playing = false;
     if (auto *ph = getPlayHead())   /* (the host's tempo: the drones that run in time, COLLAPSE's pattern) */
-        if (auto pos = ph->getPosition())
-            engine.stage2.tempo(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), pos->getIsPlaying());
+        if (auto pos = ph->getPosition()) {
+            playing = pos->getIsPlaying();
+            engine.stage2.tempo(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), playing);
+        }
     const int n = buffer.getNumSamples();
+    /* asleep when nothing has sounded for a few seconds: no work at all until a note, a knob or the transport moves */
+    double sig = 0.0;
+    for (int p = 0; p < NP; p++)
+        sig += (double)raw[(size_t)p]->load() * (double)(p + 1);
+    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying) {
+        asleep = false;
+        quietSamples = 0;
+    }
+    lastSig = sig, wasPlaying = playing;
+    if (asleep) {
+        buffer.clear();
+        voicesOn = 0;
+        outLevel = 0.0f;
+        return;
+    }
     float *L = buffer.getWritePointer(0), *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     std::vector<float> scratch;
     if (R == nullptr) {
@@ -143,6 +161,12 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     lfoNow = engine.lfoShown();
     compGr = engine.compReduction();
     outLevel = buffer.getMagnitude(0, 0, n);
+    if (outLevel < 1.0e-5f && voicesOn == 0) {
+        quietSamples += n;
+        if (quietSamples > (int)(getSampleRate() * 3.0))
+            asleep = true;
+    } else
+        quietSamples = 0;
     if (const int size = (int)recL.size(); size > 0) {   /* (for SHARE) */
         int w = recW.load();
         for (int i = 0; i < n; i++) {
