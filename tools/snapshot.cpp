@@ -74,6 +74,15 @@ int main(int argc, char **argv)
                 l->poll();
             pn->timerCallbackForShot();
         }
+    if (const char *sw = std::getenv("FR4NKY_SWITCH")) {   /* a slot's donor changed with the panel open: "ch_src=3" */
+        juce::String a(sw);
+        for (int p = 0; p < fk::NP; p++)
+            if (a.upToFirstOccurrenceOf("=", false, false) == fk::info(p).id)
+                proc.param(p)->setValueNotifyingHost(proc.param(p)->convertTo0to1(a.fromFirstOccurrenceOf("=", false, false).getFloatValue()));
+        for (auto *c : ed->getChildren())
+            if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c))
+                pn->timerCallbackForShot();
+    }
     if (std::getenv("FR4NKY_WATCH")) {   /* a knob moved by the host: its value box shows */
         for (auto *c : ed->getChildren())
             if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c)) {

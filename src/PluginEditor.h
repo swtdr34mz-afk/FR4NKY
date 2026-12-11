@@ -37,6 +37,7 @@ public:
     void redrawPanel()
     {
         background = juce::Image();
+        sharp.cache = juce::Image();   /* (the zoomed section's own sharp picture too: else a part changed under the zoom shows the old labels) */
         repaint();
     }
     /* what a knob shows while it turns */
