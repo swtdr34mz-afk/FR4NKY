@@ -16,6 +16,8 @@ const char *const NAME[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5"
 const char *const KNOBS[NART] = {"P6", "TG", "PP", "K37", "DU", "SC", "SOL", "F5", "K37", "DF", "HK", "TZ", "P6", "SOX", "DRO", "FK", "P6"};
 /* each donor's knob travel (degrees, end to end) */
 const float SWEEP[NART] = {300, 300, 300, 300, 300, 300, 300, 280, 300, 300, 300, 300, 300, 300, 300, 300};
+/* how old each donor's knobs look in the lab (1: decades of it; HEXENKESSEL's were photographed worn already) */
+const float AGE[NART] = {1.0f, 1.0f, 1.0f, 0.9f, 1.0f, 1.0f, 0.9f, 1.0f, 0.9f, 0.8f, 0.35f, 0.9f, 1.0f, 0.7f, 0.8f, 0.85f, 1.0f};
 
 juce::Image load(const juce::String &name)
 {
@@ -26,8 +28,73 @@ juce::Image load(const juce::String &name)
     return {};
 }
 
-/* a strip of square frames (kept as a JPEG): each frame's round knob cut out with a soft edge */
-juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {})
+/* ------------------------------------------------------------------ the lab's age on a knob ---
+ * The donors' knobs were photographed new. In the lab they are 40 or 120 years old: the gloss worn dull, the plastic
+ * yellowed, grime in the grooves and round the skirt, blotches, a few scratches, rust and verdigris specks on the metal.
+ * Made once per strip in the knob's own coordinates (so it turns with the knob), each strip its own (`seed`). */
+static float hash2(int x, int y, int s)
+{
+    unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)s * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return (float)((h ^ (h >> 16)) & 0xffffff) / 16777215.0f;
+}
+static float vnoise(float x, float y, int s)
+{
+    const int ix = (int)std::floor(x), iy = (int)std::floor(y);
+    const float fx = x - (float)ix, fy = y - (float)iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const float a = hash2(ix, iy, s), b = hash2(ix + 1, iy, s), c = hash2(ix, iy + 1, s), d = hash2(ix + 1, iy + 1, s);
+    return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+static float fbm(float x, float y, int s)
+{
+    return 0.5f * vnoise(x, y, s) + 0.27f * vnoise(x * 2.1f, y * 2.1f, s + 1) + 0.15f * vnoise(x * 4.3f, y * 4.3f, s + 2) + 0.08f * vnoise(x * 8.7f, y * 8.7f, s + 3);
+}
+struct AgeLayer {   /* per pixel of a frame, in the knob's frame: how much grime, a colour to lay over, how strongly */
+    int fs = 0;
+    std::vector<float> grime, mark, mr, mg, mb, scratch;
+};
+static AgeLayer ageLayer(int fs, int seed)
+{
+    AgeLayer L;
+    L.fs = fs;
+    const size_t n = (size_t)(fs * fs);
+    L.grime.assign(n, 0.0f), L.mark.assign(n, 0.0f), L.mr.assign(n, 0.0f), L.mg.assign(n, 0.0f), L.mb.assign(n, 0.0f), L.scratch.assign(n, 0.0f);
+    juce::Random rnd(seed * 92821 + 7);
+    const float sc = 64.0f / (float)fs;   /* (the same wear whatever the strip's size) */
+    for (int y = 0; y < fs; y++)
+        for (int x = 0; x < fs; x++) {
+            const float u = (float)x * sc, v = (float)y * sc;
+            const float dx = ((float)x + 0.5f) / (float)fs - 0.5f, dy = ((float)y + 0.5f) / (float)fs - 0.5f, rr = std::sqrt(dx * dx + dy * dy) * 2.0f;
+            const size_t i = (size_t)(y * fs + x);
+            /* blotches of old grime, more toward the skirt (where fingers don't reach) */
+            const float bl = fbm(u * 0.11f, v * 0.11f, seed);
+            L.grime[i] = juce::jlimit(0.0f, 1.0f, (bl - 0.42f) * 2.2f) * 0.8f + juce::jlimit(0.0f, 1.0f, (rr - 0.62f) * 2.5f) * 0.5f;
+            /* specks: rust (orange-brown) or verdigris (green-grey), in clusters */
+            const float cl = fbm(u * 0.06f + 13.0f, v * 0.06f, seed + 7), sp = hash2(x, y, seed + 11);
+            if (sp > 0.985f - 0.03f * juce::jlimit(0.0f, 1.0f, (cl - 0.5f) * 3.0f)) {
+                const bool rust = hash2(x / 6, y / 6, seed + 3) > 0.35f;
+                L.mark[i] = 0.35f + 0.5f * hash2(x, y, seed + 5);
+                L.mr[i] = rust ? 0.42f : 0.27f, L.mg[i] = rust ? 0.24f : 0.38f, L.mb[i] = rust ? 0.11f : 0.30f;
+            }
+        }
+    /* a few scratches: thin bright lines across the cap */
+    const int ns = 2 + rnd.nextInt(4);
+    for (int k = 0; k < ns; k++) {
+        float x0 = (0.2f + 0.6f * rnd.nextFloat()) * (float)fs, y0 = (0.2f + 0.6f * rnd.nextFloat()) * (float)fs;
+        const float ang = rnd.nextFloat() * 6.2832f, len = (0.08f + 0.25f * rnd.nextFloat()) * (float)fs, bright = 0.25f + 0.5f * rnd.nextFloat();
+        for (float t = 0; t < len; t += 0.35f) {
+            const float bend = std::sin(t / len * 3.0f) * 0.04f * len;
+            const int px = (int)(x0 + std::cos(ang) * t - std::sin(ang) * bend), py = (int)(y0 + std::sin(ang) * t + std::cos(ang) * bend);
+            if (px >= 0 && py >= 0 && px < fs && py < fs)
+                L.scratch[(size_t)(py * fs + px)] = juce::jmax(L.scratch[(size_t)(py * fs + px)], bright * (1.0f - t / len * 0.6f));
+        }
+    }
+    return L;
+}
+
+/* a strip of square frames (kept as a JPEG): each frame's round knob cut out with a soft edge; `age` (0: as
+   photographed) wears it as above, `sweep` (degrees, end to end) turns the wear with each frame */
+juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float age = 0.0f, float sweep = 300.0f, int seed = 1)
 {
     if (!rgb.isValid())
         return {};
@@ -49,11 +116,45 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {})
             mask[(size_t)(y * fs + x)] = (juce::uint8)std::lround(a * 255.0f);
         }
     juce::Image::BitmapData bd(out, juce::Image::BitmapData::readWrite);
+    const int nf = juce::jmax(1, bd.width / fs);
+    AgeLayer al;
+    if (age > 0.0f)
+        al = ageLayer(fs, seed);
     for (int y = 0; y < bd.height; y++)
         for (int x = 0; x < bd.width; x++) {
             auto *p = (juce::PixelARGB *)bd.getPixelPointer(x, y);
             const juce::uint8 m = mask[(size_t)(y * fs + x % fs)];
-            juce::PixelARGB q(255, p->getRed(), p->getGreen(), p->getBlue());
+            float r = p->getRed() / 255.0f, g = p->getGreen() / 255.0f, b = p->getBlue() / 255.0f;
+            if (age > 0.0f && m > 0) {
+                /* this pixel in the knob's own frame (turned back by the frame's angle) */
+                const int f = x / fs;
+                const float ang = -juce::degreesToRadians(sweep) * ((float)f / (float)juce::jmax(1, nf - 1) - 0.5f);
+                const float cx = (float)(x % fs) + 0.5f - 0.5f * (float)fs, cy = (float)y + 0.5f - 0.5f * (float)fs;
+                const int lx = juce::jlimit(0, fs - 1, (int)(cx * std::cos(ang) - cy * std::sin(ang) + 0.5f * (float)fs));
+                const int ly = juce::jlimit(0, fs - 1, (int)(cx * std::sin(ang) + cy * std::cos(ang) + 0.5f * (float)fs));
+                const size_t i = (size_t)(ly * fs + lx);
+                const float L = 0.3f * r + 0.59f * g + 0.11f * b;
+                /* gloss worn dull (the highlights pulled down), the colour faded, the plastic and the chrome gone yellow */
+                const float comp = [&](float c) { return c > 0.62f ? 0.62f + (c - 0.62f) * (1.0f - 0.55f * age) : c; }(L) - L;
+                r += comp, g += comp, b += comp;
+                const float de = 0.38f * age;
+                r += (L - r) * de, g += (L - g) * de, b += (L - b) * de;
+                /* yellowing and tarnish come in patches, not as one coat */
+                const float pt = 0.45f + 0.9f * al.grime[i];
+                r *= 1.0f - 0.02f * age * pt, g *= 1.0f - 0.045f * age * pt, b *= 1.0f - 0.11f * age * pt;
+                const float dull = 0.10f * age * pt;
+                r *= 1.0f - dull, g *= 1.0f - dull, b *= 1.0f - dull;
+                /* grime: in the grooves (the dark gets darker and browner) and in blotches */
+                const float gr = juce::jlimit(0.0f, 1.0f, (al.grime[i] + (1.0f - L) * (1.0f - L) * 0.45f) * age);
+                r += (0.16f - r) * gr * 0.55f, g += (0.13f - g) * gr * 0.55f, b += (0.08f - b) * gr * 0.55f;
+                /* rust and verdigris specks, a few bright scratches */
+                const float mk = al.mark[i] * age;
+                r += (al.mr[i] - r) * mk, g += (al.mg[i] - g) * mk, b += (al.mb[i] - b) * mk;
+                const float sc2 = al.scratch[i] * age * 0.55f;
+                r += (0.78f - r) * sc2, g += (0.76f - g) * sc2, b += (0.70f - b) * sc2;
+            }
+            juce::PixelARGB q(255, (juce::uint8)juce::jlimit(0, 255, (int)(r * 255.0f)), (juce::uint8)juce::jlimit(0, 255, (int)(g * 255.0f)),
+                              (juce::uint8)juce::jlimit(0, 255, (int)(b * 255.0f)));
             q.multiplyAlpha(m);
             *p = q;
         }
@@ -83,7 +184,8 @@ struct Store {
             juce::String n = NAME[juce::jlimit(0, NART - 1, id)];
             a.surf = load(n + "_surf.jpg").convertedToFormat(juce::Image::RGB);
             juce::String kn = KNOBS[juce::jlimit(0, NART - 1, id)];
-            a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"));
+            const float age = AGE[juce::jlimit(0, NART - 1, id)], sw = SWEEP[juce::jlimit(0, NART - 1, id)];
+            a.big = strip(load(kn + "_big.jpg"), load(kn + "_big_mask.png"), age, sw, id * 31 + 101);
             if (auto mk = load(kn + "_k0_mask.png"); mk.isValid()) {
                 a.cut = true;
                 /* the knob's extent in its frame (from its outline): made to fill its place, centred */
@@ -101,7 +203,7 @@ struct Store {
             }
             for (int i = 0; i < 4; i++)
                 if (auto im = load(kn + "_k" + juce::String(i) + ".jpg"); im.isValid())
-                    a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"));
+                    a.k[a.nk++] = strip(im, load(kn + "_k" + juce::String(i) + "_mask.png"), age, sw, id * 31 + i * 7 + 3);
             if (a.surf.isValid()) {
                 juce::Image::BitmapData bd(a.surf, juce::Image::BitmapData::readOnly);
                 double r = 0, g = 0, b = 0;
@@ -249,6 +351,11 @@ juce::Colour meanColour(int id)
     return st->get(id).mean;
 }
 
+juce::Colour lampColour() { return juce::Colour(0xffd8ff9a); }   /* (the lab lamp: warm, with a green cast) */
+
+static float lampK = 0.0f;
+void lampOnNextKnob(float k) { lampK = k; }
+
 bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int variant, bool big, float twist)
 {
     juce::SharedResourcePointer<Store> st;
@@ -280,10 +387,23 @@ bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int 
         }
     }
     g.setOpacity(1.0f);
-    g.drawImageTransformed(frame, juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs)
-                                      .rotated(rot)
-                                      .scaled(s)
-                                      .translated(r.getCentreX(), r.getCentreY()));
+    const auto tf = juce::AffineTransform::translation(-0.5f * (float)fs, -0.5f * (float)fs).rotated(rot).scaled(s).translated(r.getCentreX(), r.getCentreY());
+    g.drawImageTransformed(frame, tf);
+    if (AGE[juce::jlimit(0, NART - 1, id)] > 0.5f) {
+        /* each knob its own years: a little darker, browner or greyer than its neighbour (by where it sits) */
+        juce::Random kr((juce::int64)(r.getCentreX() * 13.0f + r.getCentreY() * 71.0f + (float)variant * 7.0f));
+        const float k = kr.nextFloat();
+        const juce::Colour tint = k < 0.4f ? juce::Colour(0xff2a1d10) : k < 0.75f ? juce::Colour(0xff111214) : juce::Colour(0xff3a3218);
+        g.setColour(tint.withAlpha(0.06f + 0.16f * kr.nextFloat()));
+        g.drawImageTransformed(frame, tf, true);
+    }
+    if (lampK > 0.0f) {
+        /* the lab lamp on the knob: from the top left, its green-warm light (strongest on the side facing it) */
+        juce::ColourGradient lg(lampColour().withAlpha(0.20f * lampK), r.getX(), r.getY(), lampColour().withAlpha(0.0f), r.getCentreX() + r.getWidth() * 0.1f,
+                                r.getCentreY() + r.getHeight() * 0.1f, false);
+        g.setGradientFill(lg);
+        g.drawImageTransformed(frame, tf, true);
+    }
     return true;
 }
 

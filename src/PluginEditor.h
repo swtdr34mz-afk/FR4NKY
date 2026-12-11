@@ -111,7 +111,8 @@ private:
     juce::Rectangle<int> shownBox;   /* where the value box was last drawn (only that redrawn when it goes) */
     juce::Rectangle<float> valueBox() const;
     int serialWas = -1;
-    swtd::ParamWatch watch;                           /* (a knob moved by a controller or the host: its value shows) */
+    swtd::ParamWatch watch;
+    juce::Image lampLayer;                            /* (the lab lamp in the metal, kept per size) */                           /* (a knob moved by a controller or the host: its value shows) */
     std::vector<std::unique_ptr<juce::Component>> owned;
     friend class Fr4nkyEditor;
 };

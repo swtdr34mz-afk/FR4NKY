@@ -21,6 +21,9 @@ enum Id { P6, TG, PP, K37, DU, SC, SOL, F5, AR, DF, HK, TZ, LAB, SOX, DRO, FK, P
 /* the knob of donor `id` at position v (0..1), its body filling `r`; `variant` picks one of the donor's knobs (each
  * worn its own way), `twist` turns it a hair (radians) so no two sit alike */
 bool drawKnob(juce::Graphics &g, juce::Rectangle<float> r, float v, int id, int variant, bool big, float twist = 0.0f);
+/* the lab lamp: its colour, and how much of it falls on the next knob drawn (0..1, by where the knob sits) */
+juce::Colour lampColour();
+void lampOnNextKnob(float k);
 bool hasKnobs(int id);
 
 /* the surface of a part at `r` on a panel of `panel` (the lamp's fall-off runs over the whole panel), `scale` device

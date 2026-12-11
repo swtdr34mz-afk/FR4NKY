@@ -174,6 +174,61 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
 };
 constexpr int NCTRL = (int)(sizeof CTRL / sizeof CTRL[0]);
 
+/* ------------------------------------------------------------------------------------ the lab lamp ---
+ * One lamp hangs over the bench, above the oscillators' top left: warm, with a green cast (the lab's own, no other
+ * synth's). How much of it reaches a point of the panel (0..1): the knobs take a sheen by it, the metal a reflection. */
+static const Point<float> LAMP_AT{430.0f, -330.0f};
+static float labLampAt(Point<float> p)
+{
+    const float d = p.getDistanceFrom(LAMP_AT) / 820.0f;
+    return jlimit(0.0f, 1.0f, 1.55f / (1.0f + d * d * 1.6f) - 0.12f);
+}
+
+/* the lamp in the metal: a soft warm-green wash where it falls, and its reflection broken by the worn surface (only
+ * the crowns of the grain and the scratches catch it, in patches), strongest where the panel would mirror the lamp.
+ * Drawn under the controls; light, never a veil. */
+static Image labLampLayer(int w, int h, float sc)
+{
+    Image out(Image::ARGB, w, h, true);
+    Image::BitmapData bd(out, Image::BitmapData::writeOnly);
+    auto hsh = [](int x, int y, int s) {
+        unsigned k = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)s * 2246822519u;
+        k = (k ^ (k >> 13)) * 1274126177u;
+        return (float)((k ^ (k >> 16)) & 0xffffff) / 16777215.0f;
+    };
+    auto vn = [&](float x, float y, int s) {
+        const int ix = (int)std::floor(x), iy = (int)std::floor(y);
+        const float fx = x - (float)ix, fy = y - (float)iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const float a = hsh(ix, iy, s), b = hsh(ix + 1, iy, s), c = hsh(ix, iy + 1, s), d = hsh(ix + 1, iy + 1, s);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    };
+    const Colour lc = dart::lampColour();
+    const float lr = lc.getFloatRed(), lg = lc.getFloatGreen(), lb = lc.getFloatBlue();
+    /* where the sheet would mirror the lamp (a long soft spot below it), and the light's direction for the grain */
+    const Point<float> spot(LAMP_AT.x + 40.0f, 230.0f);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            const float px = (float)x / sc, py = (float)y / sc;
+            const float wash = labLampAt({px, py});
+            /* the worn metal's micro-normals: fine grain, a brushed direction, old scratches */
+            const float e = 1.0f;
+            const float hC = vn(px * 0.9f, py * 0.9f, 3) * 0.6f + vn(px * 0.18f, py * 0.06f, 5) * 0.4f;
+            const float nx = (vn((px + e) * 0.9f, py * 0.9f, 3) * 0.6f + vn((px + e) * 0.18f, py * 0.06f, 5) * 0.4f) - hC;
+            const float ny = (vn(px * 0.9f, (py + e) * 0.9f, 3) * 0.6f + vn(px * 0.18f, (py + e) * 0.06f, 5) * 0.4f) - hC;
+            /* light comes from up-left: grain facing it catches */
+            const float facing = jlimit(0.0f, 1.0f, (-nx * 0.7f - ny * 0.7f) * 6.0f + 0.25f);
+            /* the mirror spot, elongated and soft, broken into patches (the coat's crowns) */
+            const float sx = (px - spot.x) / 700.0f, sy = (py - spot.y) / 330.0f, sd = sx * sx + sy * sy;
+            const float mirror = std::exp(-sd * 2.2f);
+            const float patch = jlimit(0.0f, 1.0f, (vn(px * 0.012f, py * 0.02f, 9) - 0.38f) * 2.4f);
+            const float glint = hsh(x, y, 17) > 0.9975f ? hsh(x, y, 19) : 0.0f;
+            float a = wash * 0.10f + mirror * patch * (0.3f + 0.7f * facing) * 0.42f + mirror * glint * 0.6f + wash * facing * 0.07f;
+            a = jlimit(0.0f, 0.42f, a);
+            bd.setPixelColour(x, y, Colour::fromFloatRGBA(lr, lg, lb, a));
+        }
+    return out;
+}
+
 /* whether the part's donor has this control (the others are hidden, names and all) */
 static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
 {
@@ -401,6 +456,7 @@ public:
         const float twist = ((float)((h * 37) % 41) / 41.0f - 0.5f) * 0.07f;
         auto body = getLocalBounds().toFloat();
         body = body.withSizeKeepingCentre(body.getWidth() * BODY, body.getWidth() * BODY);
+        dart::lampOnNextKnob(labLampAt(getBounds().getCentre().toFloat()));
         const bool photo = dart::drawKnob(g, body, jlimit(0.0f, 1.0f, shown), st.art, h / 3, def.param == F_CUT || def.size >= 60.0f * SPREAD[def.mod].s, twist);   /* (by its size as drawn, before the spread) */
         if (photo) {                                 /* its own years: a little lighter or darker, grime in the skirt's low side */
             Random wr(h * 13 + 7);
@@ -2713,7 +2769,13 @@ void Fr4nkyPanel::paintBackground(Graphics &g, float sc)
             keepOut.push_back(c->getBounds().toFloat().expanded(4.0f));
     rvart::lampFalloff(g, face);
     rvart::wear(g, face, 1.0f / sc, {moduleRect(M_FLT).getTopLeft() + Point<float>(120, 196), moduleRect(M_OSC).getTopLeft() + Point<float>(80, 108)}, keepOut);
-    rvart::lampReflection(g, face, 1.0f / sc);
+    {   /* the lab lamp in the metal (made once per size, drawn under the controls) */
+        const float d = jmin(sc, 1.5f);
+        const int lw = jmax(1, (int)(face.getWidth() * d)), lh = jmax(1, (int)(face.getHeight() * d));
+        if (lampLayer.getWidth() != lw || lampLayer.getHeight() != lh)
+            lampLayer = labLampLayer(lw, lh, d);
+        g.drawImage(lampLayer, face, RectanglePlacement::stretchToFit);
+    }
     /* the knobs and buttons, rendered with their shadows (each a little different); their lines and lights drawn by
      * themselves on top */
     int ks = 1;

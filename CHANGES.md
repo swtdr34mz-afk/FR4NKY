@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- The lab lamp: a warm, green-cast light over the panel, its reflection broken by the worn metal; the knobs catch it too
+- Every donor's knobs aged to the lab: dulled gloss, yellowed plastic, grime in the grooves, rust and verdigris specks, scratches, each knob its own years
 - A part won shows as a small notice that slides down at the top right (like a phone's), not over the whole panel; the panel stays playable
 - New parts: DR34MLESS oscillators (the CS-80's saw and narrowing square, RING MOD), MATRATZE's filter (two Matriarch ladders: series, stereo, parallel, SPACING), SCHALL&RAUM in the REVERB slot (its room with SHIMMER)
 - A fresh lab starts with ten parts (PROBLEM 6, PIPAPO and SOLARIUM-23A oscillators, KONSEQUENT 73 filter, PROBLEM 6 chorus, PIPAPO hall, SCHALL&RAUM, DRUMFRUIT drive, HEXENKESSEL master, the COLLAPSE drone); every other part is earned in 15 steps: change a part, save a preset, use them all, share a patch, time in the lab, time on a patch
