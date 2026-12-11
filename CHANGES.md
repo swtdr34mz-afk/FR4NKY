@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- LOW SPLIT in GLOBAL (top right): keys under the split point play one bass voice, -1 OCT and its own LEVEL (0: off)
 - Fixed: turning the filter DRIVE crackled (most with the F1VE filter); the delay MIX and the SOLARIUM FX BLEND glide too now
 - SHARE next to SAVE: the patch and its last 10 seconds (a WAV) go into a folder of their own, the folder opens and so does the Discord channel #user-patches: drag both in
 - Tooltips: hover over a control for its name and a line from the manual

@@ -247,7 +247,7 @@ Engine::Engine()
         P[p] = info(p).def;
     tab = tg::blepTables();
     uint32_t s = 0x1234567u;
-    for (int i = 0; i < MAXV; i++) {
+    for (int i = 0; i <= MAXV; i++) {
         V[i].seed = 0x9E3779B9u * (uint32_t)(i + 1);
         for (float &r : V[i].vr)
             r = tg::rndF(s);
@@ -394,6 +394,17 @@ void Engine::noteOn(int note, float vel)
         static const float START[5] = {0.25f, 0.5f, 0.0f, 0.0f, 0.0f};
         lfoPh = START[std::max(0, std::min(4, (int)P[L_SHAPE]))];
         lfoSh = tg::rndF(lfoSeed);
+    }
+    if (P[LS_LEVEL] > 0.0f && note < (int)P[LS_SPLIT]) {   /* LOW SPLIT: one bass voice, the last key down */
+        Voice &b = V[MAXV];
+        start(b, note, vel, 0.0f, 0.0f, std::min(P[LS_LEVEL], 0.999f), id);
+        b.slot = MAXV;
+        const float o = P[LS_OCT] >= 0.5f ? 12.0f : 0.0f;
+        b.t -= o;
+        if (P[G_GLIDE] <= 0.001f || lastNote < 0)
+            b.p = b.t;
+        lastNote = note;
+        return;
     }
     if (P[G_UNISON] >= 0.5f) {
         const float d = P[G_DETUNE] * P[G_DETUNE] * 0.45f, ug = 0.55f;
@@ -1483,7 +1494,7 @@ void Engine::render(float *L, float *R, int n)
         }
         lfoOut = lfo[m - 1];
         float *l = L + o, *r = R + o;
-        for (int i = 0; i < MAXV; i++)
+        for (int i = 0; i <= MAXV; i++)
             if (V[i].on)
                 voiceRender(V[i], l, r, m, lfo);
         const float vol = P[G_VOLUME] * P[G_VOLUME] * 2.0f;

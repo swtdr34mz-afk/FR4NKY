@@ -41,3 +41,10 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Beta-Post (Homepage beta.yml) zuletzt bei 05ae837; neue Stände brauchen einen grünen Lauf mit Mac (workflow_dispatch) – Mac/Linux nur auf Ansage starten.
 - Offen: YR-1998-Optik, PIPAPO-Chorus-Stereo, evtl. weitere Loot-Preise (SOLARIUM, P6/F1VE-Chorus, Skin).
 - Nächster Schritt: Tom testet den Windows-Build von 5ca608e; danach hold vom PR #2 nehmen, wenn er „raus“ sagt.
+
+## Stand 11.12.2026 vormittags (PR #3)
+- Dazu: Init Patch, P6-Chorus-Fix, CRUISE-Namen, Wertkasten-Redraw, Tooltips + ?-Knopf + Manual (homepage manuals/fr4nky, Worte in tools/manuals/content.py M['fr4nky']), ParamWatch, Strg-Klick-Werte, SHARE (Patch + 10 s WAV, oeffnet #user-patches), DRIVE/DL MIX/SX BLEND ohne Zipper, LOW SPLIT (GLOBAL oben rechts).
+- SwtdHelp.h: lokale Aenderung viewportOf() statt getViewport() (JUCE 8.0.9 hat kein getViewport) - beim naechsten swtd-common-Sync beachten.
+- Tests: FR4NKY_SWEEP / FR4NKY_SWEEP2 (jeder Regler tut etwas), FR4NKY_ZIP (jeder Regler ohne Zipper), FR4NKY_TIPS / FR4NKY_WATCH / FR4NKY_SHARE / FR4NKY_PERF im Shot-Tool.
+- VOR DEM RELEASE (Tom erinnern!): alle Module zum Freischalten einstellen (Loot), aber einfach.
+- Idee offen: COLLAPSE / MUTATE als DRONE-Spender.

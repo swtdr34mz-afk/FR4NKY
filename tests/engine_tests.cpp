@@ -400,6 +400,30 @@ int main()
             check("drone cutoff takes the highs away", r);
             e.setParam(DR_CUT, 1.0f);
         }
+        /* LOW SPLIT: a key under the split point sounds an octave down on its own voice, at its LEVEL; off at 0 */
+        {
+            auto low = [&](float level) {
+                Engine x;
+                for (int p = 0; p < NP; p++)
+                    x.setParam(p, preset(0).v[p]);
+                x.setParam(LS_LEVEL, level);
+                x.prepare(48000.0, 512);
+                x.noteOn(40, 0.8f);
+                std::vector<float> L(512), R(512);
+                double s = 0;
+                for (int b = 0; b < 40; b++) {
+                    x.render(L.data(), R.data(), 512);
+                    for (float y : L) s += (double)y * y;
+                }
+                return std::sqrt(s);
+            };
+            const double off = low(0.0f), on = low(1.0f), half = low(0.5f);
+            Result r;
+            r.finite = on > 0.0 && off > 0.0 && half < on * 0.75 && half > on * 0.3;
+            r.peak = 0.5f;
+            std::printf("low split: off %.3g, level 1 %.3g, level 0.5 %.3g\n", off, on, half);
+            check("LOW SPLIT plays the bass at its level", r);
+        }
         /* no zipper: F1VE's DRIVE (it crackled while turned), the delay's MIX, SOLARIUM FX's BLEND, the cutoff */
         {
             const int ks[][2] = {{F_DRIVE, 5}, {DL_MIX, 0}, {SX_MIX, 0}, {F_CUT, 5}};

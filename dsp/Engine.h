@@ -100,7 +100,7 @@ private:
     void fxRender(float *L, float *R, int n);
 
     float P[NP];
-    Voice V[MAXV];
+    Voice V[MAXV + 1];                              /* (the last: LOW SPLIT's bass) */
     float sr = 44100.0f;
     const float *tab = nullptr;
     uint32_t ageN = 0, noiseSeed = 0x2545F491u, lfoSeed = 0x9E3779B9u, idN = 0;

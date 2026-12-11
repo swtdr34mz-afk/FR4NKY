@@ -56,6 +56,7 @@ enum Param {
     FX_ORDER,                         /* the effects' order: a permutation of DIST..SOL FX (MASTER stays last) */
     DR_CUT,                           /* the drone's low-pass (added last: older projects keep their parameter numbers) */
     L_RETRIG, L2_RETRIG,              /* the LFOs start over with each key */
+    LS_OCT, LS_SPLIT, LS_LEVEL,       /* LOW SPLIT: a mono bass voice under the split point (LEVEL 0: off) */
     NP
 };
 

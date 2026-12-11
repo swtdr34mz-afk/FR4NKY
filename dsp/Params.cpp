@@ -175,6 +175,9 @@ const ParamInfo P[NP] = {
     {"dr_cut", "Drone Cutoff", 0, 1, 1.0f, K_KNOB, nullptr},
     {"l_retrig", "LFO Retrigger", 0, 1, 0, K_SWITCH, nullptr},
     {"l2_retrig", "LFO 2 Retrigger", 0, 1, 0, K_SWITCH, nullptr},
+    {"ls_oct", "Low Split -1 Oct", 0, 1, 1, K_SWITCH, nullptr},
+    {"ls_split", "Low Split Point", 24, 84, 60, K_INT, nullptr},
+    {"ls_level", "Low Split Level", 0, 1, 0, K_KNOB, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */

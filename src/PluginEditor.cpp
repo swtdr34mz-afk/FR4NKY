@@ -106,13 +106,17 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {M4_DST, Panel::M_MOD, 320, 178, 24, CK_SEL, "", 120},
     {M4_AMT, Panel::M_MOD, 425, 178, 32, CK_KNOB, "", 0, true},
     /* GLOBAL */
-    {G_VOLUME, Panel::M_GLB, 58, 100, 62, CK_KNOB, "VOLUME"},
-    {G_GLIDE, Panel::M_GLB, 148, 100, 48, CK_KNOB, "GLIDE"},
-    {G_VINTAGE, Panel::M_GLB, 222, 100, 48, CK_KNOB, "VINTAGE"},
-    {G_VOICES, Panel::M_GLB, 44, 176, 22, CK_SEL, "VOICES", 56},
-    {G_UNISON, Panel::M_GLB, 106, 172, 26, CK_BTN, "UNISON"},
-    {G_DETUNE, Panel::M_GLB, 160, 172, 36, CK_KNOB, "DETUNE"},
-    {G_BEND, Panel::M_GLB, 210, 172, 36, CK_KNOB, "BEND"},
+    {G_VOLUME, Panel::M_GLB, 50, 98, 56, CK_KNOB, "VOLUME"},
+    {G_GLIDE, Panel::M_GLB, 50, 166, 36, CK_KNOB, "GLIDE"},
+    {G_VINTAGE, Panel::M_GLB, 106, 166, 36, CK_KNOB, "VINTAGE"},
+    {G_VOICES, Panel::M_GLB, 126, 104, 22, CK_SEL, "VOICES", 52},
+    {G_UNISON, Panel::M_GLB, 192, 100, 24, CK_BTN, "UNISON"},
+    {G_DETUNE, Panel::M_GLB, 162, 166, 36, CK_KNOB, "DETUNE"},
+    {G_BEND, Panel::M_GLB, 218, 166, 36, CK_KNOB, "BEND"},
+    /* LOW SPLIT, top right: -1 OCT, the split point, its level */
+    {LS_OCT, Panel::M_GLB, 150, 40, 16, CK_BTN, "-1 OCT"},
+    {LS_SPLIT, Panel::M_GLB, 196, 38, 26, CK_KNOB, "SPLIT"},
+    {LS_LEVEL, Panel::M_GLB, 238, 38, 26, CK_KNOB, "LEVEL"},
     /* DISTORTION */
     {DS_AMT, Panel::M_DS, 70, 150, 66, CK_KNOB, "AMOUNT"},
     /* CHORUS */
@@ -196,7 +200,7 @@ struct GDef {
 };
 const GDef GROUPS[] = {{Panel::M_ENV, 26, 276, 64, "FILTER ENVELOPE"}, {Panel::M_ENV, 312, 562, 64, "AMP ENVELOPE"},
                        {Panel::M_MOD, 115, 445, 44, "SOURCE  >  DESTINATION  >  AMOUNT"}, {Panel::M_PM, 30, 250, 176, "DESTINATIONS"},
-                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}};
+                       {Panel::M_LFO, 16, 184, 150, "AMOUNT TO"}, {Panel::M_GLB, 130, 250, 14, "LOW SPLIT"}};
 float GROUP_Y[sizeof GROUPS / sizeof GROUPS[0]];   /* (where each group's line ended up) */
 /* how a part's layout was spread: x' = ax + (x - bx) * kx (and y), sizes * s */
 struct Spread {
@@ -217,7 +221,7 @@ void spreadLayout()
     for (size_t gi = 0; gi < sizeof GROUPS / sizeof GROUPS[0]; gi++)
         GROUP_Y[gi] = GROUPS[gi].y;
     for (int m = 0; m < Panel::NMODULE; m++) {
-        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH || m == Panel::M_RV || m == Panel::M_LF)   /* (laid out by hand) */
+        if (m == Panel::M_PL || m == Panel::M_FLT || m == Panel::M_CH || m == Panel::M_RV || m == Panel::M_LF || m == Panel::M_GLB)   /* (laid out by hand) */
             continue;
         std::vector<CDef *> cs;
         for (auto &d : CTRL)
@@ -2106,6 +2110,8 @@ juce::String Fr4nkyPanel::valueText(int p) const
         return b;
     }
     const auto &i = info(p);
+    if (p == LS_SPLIT)   /* (a note: C3 is MIDI 60) */
+        return MidiMessage::getMidiNoteName((int)v, true, true, 4);
     if (p == O_TUNE_B)
         return (v > 0 ? "+" : "") + String((int)v) + " st";
     if (p == O_FINE_B)
