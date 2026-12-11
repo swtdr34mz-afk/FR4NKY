@@ -105,6 +105,8 @@ private:
     int shownParam = -1;
     double shownAt = 0.0;
     juce::Rectangle<int> shownNear;
+    juce::Rectangle<int> shownBox;   /* where the value box was last drawn (only that redrawn when it goes) */
+    juce::Rectangle<float> valueBox() const;
     int serialWas = -1;
     std::vector<std::unique_ptr<juce::Component>> owned;
     friend class Fr4nkyEditor;

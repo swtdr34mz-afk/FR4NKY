@@ -2048,7 +2048,7 @@ void Fr4nkyPanel::timerCallback()
         l->poll();
     if (shownParam >= 0 && Time::getMillisecondCounterHiRes() - shownAt > 1400.0) {
         shownParam = -1;
-        repaint();
+        repaint(shownBox);   /* (only where the box was: the whole panel would be a long frame) */
     }
 }
 
@@ -2057,7 +2057,11 @@ void Fr4nkyPanel::touch(int p, Rectangle<int> at)
     shownParam = p;
     shownAt = Time::getMillisecondCounterHiRes();
     shownNear = at;
-    repaint(at.expanded(90, 40));
+    const auto box = valueBox().getSmallestIntegerContainer().expanded(2);
+    if (!shownBox.isEmpty() && shownBox != box)
+        repaint(shownBox);   /* (the old box goes, the new one comes: two small areas, not their union) */
+    repaint(box);
+    shownBox = box;
 }
 
 juce::String Fr4nkyPanel::valueText(int p) const
@@ -2085,15 +2089,21 @@ juce::String Fr4nkyPanel::valueText(int p) const
     return String((int)std::lround((v - i.lo) / (i.hi - i.lo) * 100.0f)) + " %";
 }
 
+Rectangle<float> Fr4nkyPanel::valueBox() const
+{
+    String t = String(info(shownParam).name).toUpperCase() + "  " + valueText(shownParam);
+    float w = rvui::textWidth(rvui::font(Face::label, 14.0f), t) + 20.0f;
+    auto r = Rectangle<float>(w, 24.0f).withCentre({(float)shownNear.getCentreX(), (float)shownNear.getY() - 16.0f});
+    return r.withX(jlimit(4.0f, (float)W - w - 4.0f, r.getX())).withY(jmax(4.0f, r.getY()));
+}
+
 void Fr4nkyPanel::paintOverChildren(Graphics &g)
 {
     if (shownParam < 0)
         return;
     String t = String(info(shownParam).name).toUpperCase() + "  " + valueText(shownParam);
     auto f = rvui::font(Face::label, 14.0f);
-    float w = rvui::textWidth(f, t) + 20.0f;
-    auto r = Rectangle<float>(w, 24.0f).withCentre({(float)shownNear.getCentreX(), (float)shownNear.getY() - 16.0f});
-    r = r.withX(jlimit(4.0f, (float)W - w - 4.0f, r.getX())).withY(jmax(4.0f, r.getY()));
+    auto r = valueBox();
     g.setColour(Colours::black.withAlpha(0.82f));
     g.fillRoundedRectangle(r, 5.0f);
     g.setColour(Colour(0xff9dff6a).withAlpha(0.6f));

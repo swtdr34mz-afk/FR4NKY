@@ -47,6 +47,27 @@ int main(int argc, char **argv)
                 l->poll();
             pn->timerCallbackForShot();
         }
+    if (std::getenv("FR4NKY_PERF")) {   /* what a frame costs: the whole panel, and the parts that move while playing */
+        juce::Image im(juce::Image::RGB, (int)(Fr4nkyPanel::W * scale), (int)(Fr4nkyPanel::H * scale), true);
+        auto run = [&](const char *name, juce::Rectangle<int> r) {
+            for (int pass = 0; pass < 2; pass++) {
+                double t0 = juce::Time::getMillisecondCounterHiRes();
+                for (int i = 0; i < 20; i++) {
+                    juce::Graphics g(im);
+                    g.addTransform(juce::AffineTransform::scale(scale));
+                    g.reduceClipRegion(r);
+                    ed->paintEntireComponent(g, true);
+                }
+                if (pass)
+                    std::printf("%-8s %4dx%-4d %.2f ms\n", name, r.getWidth(), r.getHeight(), (juce::Time::getMillisecondCounterHiRes() - t0) / 20);
+            }
+        };
+        run("full", ed->getLocalBounds());
+        run("gauge", {1150, 16, 120, 54});
+        run("grille", {1282, 12, 316, 60});
+        run("spark", {400, 400, 64, 64});
+        return 0;
+    }
     auto img = ed->createComponentSnapshot(ed->getLocalBounds(), true, scale);
     juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
     f.deleteFile();
