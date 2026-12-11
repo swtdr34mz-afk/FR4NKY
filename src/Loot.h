@@ -25,7 +25,7 @@ public:
         int kind, need;
         Part parts[4];              /* (param -1: no more) */
     };
-    static constexpr int N = 14;
+    static constexpr int N = 17;
     static const Prize &prize(int i);
     /* the parts a fresh lab has (the starters: STARTERS counts them used) */
     static constexpr int NSTART = 5;

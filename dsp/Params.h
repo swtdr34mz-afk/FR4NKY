@@ -8,8 +8,8 @@
 namespace fk
 {
 /* the donors: the plugins a part can come from */
-enum Src { S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL, S_F5, S_AR, S_YR, NSRC };
-constexpr int NOSC_SRC = 7, NFLT_SRC = 7;
+enum Src { S_P6, S_TG, S_PP, S_K37, S_DU, S_SC, S_SOL, S_F5, S_AR, S_YR, S_DR, S_MT, NSRC };
+constexpr int NOSC_SRC = 8, NFLT_SRC = 8;
 int oscSrc(int choice);              /* the OSC slot's choice > its donor */
 int fltSrc(int choice);              /* the FILTER slot's */
 

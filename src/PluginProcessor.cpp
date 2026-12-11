@@ -9,7 +9,7 @@ const fk::Loot::Prize &fk::Loot::prize(int i)
 {
     using L = fk::Loot;
     /* the order they come in (easy first); OSC/FILTER choices: 0 PROBLEM 6, 1 TREEGONE, 2 PIPAPO, 3 KONSEQUENT 73,
-       4 DURST, 5 YR-1998 / F1VE, 6 SOLARIUM-23A / CRUISE */
+       4 DURST, 5 YR-1998 / F1VE, 6 SOLARIUM-23A / CRUISE, 7 DR34MLESS / MATRATZE */
     static const Prize P[N] = {
         {"POLY MOD + PROBLEM 6 FILTER", "change a part", L::SWAPS, 1, {{fk::PM_SRC, 1}, {fk::FLT_SRC, 0}, {-1, 0}}},
         {"F1VE LO-FI", "save a preset", L::SAVED, 1, {{fk::LF_SRC, 1}, {-1, 0}}},
@@ -24,7 +24,10 @@ const fk::Loot::Prize &fk::Loot::prize(int i)
         {"DURST OSC + FILTER", "30 minutes in the lab", L::LAB_MIN, 30, {{fk::OSC_SRC, 4}, {fk::FLT_SRC, 4}, {-1, 0}}},
         {"SOLARIUM OSC, FX + DRONE", "share 3 patches", L::SHARED, 3, {{fk::OSC_SRC, 6}, {fk::SX_SRC, 1}, {fk::DR_SRC, fk::DR_SOLARIUM}, {-1, 0}}},
         {"FIKH-ST + CRUISE FILTER", "45 minutes in the lab", L::LAB_MIN, 45, {{fk::DR_SRC, fk::DR_FIKH}, {fk::FLT_SRC, 6}, {-1, 0}}},
-        {"COLLAPSE", "save 10 presets", L::SAVED, 10, {{fk::DR_SRC, fk::DR_COLLAPSE}, {-1, 0}}}};
+        {"COLLAPSE", "save 10 presets", L::SAVED, 10, {{fk::DR_SRC, fk::DR_COLLAPSE}, {-1, 0}}},
+        {"MATRATZE FILTER", "change parts 25 times", L::SWAPS, 25, {{fk::FLT_SRC, 7}, {-1, 0}}},
+        {"SCHALL&RAUM", "share 5 patches", L::SHARED, 5, {{fk::RV_SRC, 4}, {-1, 0}}},
+        {"DR34MLESS OSCILLATORS", "60 minutes in the lab", L::LAB_MIN, 60, {{fk::OSC_SRC, 7}, {-1, 0}}}};
     return P[juce::jlimit(0, N - 1, i)];
 }
 

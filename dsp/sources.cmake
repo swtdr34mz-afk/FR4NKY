@@ -19,4 +19,7 @@ set(FR4NKY_DSP
     ${FR4NKY_DSP_DIR}/fikh/fikh_core.c
     ${FR4NKY_DSP_DIR}/fikh/FikhEngine.cpp
     ${FR4NKY_DSP_DIR}/col/ColDrone.cpp
+    ${FR4NKY_DSP_DIR}/sr/schallraum.c
+    ${FR4NKY_DSP_DIR}/sr/params.c
+    ${FR4NKY_DSP_DIR}/sr/ShimmerRoom.cpp
     ${FR4NKY_DSP_DIR}/Stage2.cpp)

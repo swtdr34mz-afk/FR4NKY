@@ -181,7 +181,7 @@ static bool donorHas(const Fr4nkyProcessor &proc, const CDef &d)
     if (d.param == F_POST)
         return fsrc == S_PP;
     if (d.param == F_SPREAD)
-        return fsrc == S_AR;
+        return fsrc == S_AR || fsrc == S_MT;
     if (d.param == RV_ERA)
         return (int)proc.value(RV_SRC) == 3;
     if (d.param == CH_TYPE || d.param == CH_MODE || d.param == CH_FB)   /* (PIPAPO's own; the others: rate, depth, level) */
@@ -370,11 +370,13 @@ String labelOf(const Panel &pn, const CDef &c)
         String w = waveLabel(osrc);
         return w + (c.param == O_WAVE_A ? " A" : " B");
     }
+    if (c.param == F_SPREAD && fltSrc((int)pn.proc.value(FLT_SRC)) == S_MT)
+        return "SPACING";   /* (MATRATZE: how far its two ladders sit apart) */
     if ((c.param == DR_TONE || c.param == DR_MOTION) && (int)pn.proc.value(DR_SRC) == DR_COLLAPSE)
         return c.param == DR_TONE ? "MASS" : "MUTATE";   /* (COLLAPSE's own names) */
     if (c.param == RV_MORPH) {
         int rv = (int)pn.proc.value(RV_SRC);
-        return rv == 1 ? "SIZE" : rv == 2 ? "BRIGHT" : "MORPH";
+        return rv == 1 ? "SIZE" : rv == 2 ? "BRIGHT" : rv == 4 ? "SHIMMER" : "MORPH";
     }
     if (c.param == SX_X || c.param == SX_Y || c.param == SX_Z)
         return String(solFxLabel((int)pn.proc.value(SX_L), c.param - SX_X)).toUpperCase();
@@ -1142,6 +1144,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
         case S_YR: return mk(steelT, steelB, legend, 0xffff3b30, glass, rvart::BLACK, 1, "YR-1998", dart::SC);
         case S_SOL: return mk(0xffc9c4b8, 0xffaaa598, 0xff23211e, 0xffff9a2e, glass, rvart::BLACK, 2, "SOLARIUM-23A", dart::SOL);
         case S_F5: return mk(steelT, steelB, legend, 0xffff4b3a, glass, rvart::BLACK, 1, "F1VE", dart::F5);
+        case S_DR: return mk(steelT, steelB, legend, 0xffe3b25c, glass, rvart::BLACK, 1, "DR34MLESS", dart::P6);
+        case S_MT: return mk(steelT, steelB, legend, 0xffffc861, glass, rvart::BLACK, 1, "MATRATZE", dart::K37);
         default: return mk(steelT, steelB, legend, 0xff58c8ff, glass, rvart::BLACK, 1, "CRUISE", dart::AR);
         }
     };
@@ -1183,6 +1187,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
             return donor(S_PP);
         if (rv == 2)
             return donor(S_F5);
+        if (rv == 4)
+            return mk(steelT, steelB, legend, 0xffd9a441, glass, rvart::BLACK, 1, "SCHALL&RAUM", dart::TZ);
         auto t = mk(steelT, steelB, legend, 0xff6fa8ff, glass, rvart::BLACK, 1, "TIMEZONE", dart::TZ);
         t.glow = false;
         return t;
@@ -2599,7 +2605,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
         if (lb.isEmpty() || d.kind == CK_READ)
             continue;
         const int fsrc = fltSrc((int)proc.value(FLT_SRC));
-        if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
+        if ((d.param == F_POST && fsrc != S_PP) || (d.param == F_SPREAD && fsrc != S_AR && fsrc != S_MT) || (d.param == RV_ERA && (int)proc.value(RV_SRC) != 3))
             continue;
         const auto gm = geoOf(*this, d);
         float cx = r.getX() + gm.x, cy = r.getY() + gm.y;

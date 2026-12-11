@@ -49,3 +49,4 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Loot neu (11.12.): Start = P6 OSC, K37 FILTER, P6 CHORUS, PIPAPO HALL, DRUMFRUIT DRIVE; 14 Stufen in PluginProcessor.cpp prize(); Datei lab2.xml. Offen: 2-3 weitere Module als Belohnung (Vorschlaege an Tom).
 - Idee offen: COLLAPSE / MUTATE als DRONE-Spender.
 - COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
+- Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.

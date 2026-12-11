@@ -12,18 +12,18 @@ namespace fk
 namespace
 {
 const char *const SRC_NAMES[NSRC] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "SCH1T",
-                                     "SOLARIUM-23A", "F1VE", "CRUISE", "YR-1998"};
-const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_YR, S_SOL};   /* (YR-1998's oscillators in SCH1T's place) */
-const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR};   /* (SCH1T's filter taken out)*/
-const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "YR-1998", "SOLARIUM-23A"};
-const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "CRUISE"};
+                                     "SOLARIUM-23A", "F1VE", "CRUISE", "YR-1998", "DR34MLESS", "MATRATZE"};
+const int OSC_OF[NOSC_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_YR, S_SOL, S_DR};   /* (YR-1998's oscillators in SCH1T's place) */
+const int FLT_OF[NFLT_SRC] = {S_P6, S_TG, S_PP, S_K37, S_DU, S_F5, S_AR, S_MT};   /* (SCH1T's filter taken out)*/
+const char *const C_OSC[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "YR-1998", "SOLARIUM-23A", "DR34MLESS"};
+const char *const C_FLT[] = {"PROBLEM 6", "TREEGONE", "PIPAPO", "KONSEQUENT 73", "DURST", "F1VE", "CRUISE", "MATRATZE"};
 const char *const C_PM[] = {"EMPTY", "PROBLEM 6"};
 const char *const C_MOD[] = {"EMPTY", "F1VE"};
 const char *const C_DS[] = {"EMPTY", "DRUMFRUIT"};
 const char *const C_CH[] = {"EMPTY", "PIPAPO", "PROBLEM 6", "F1VE"};
 const char *const C_LF[] = {"EMPTY", "F1VE"};
 const char *const C_DL[] = {"EMPTY", "CRUISE"};
-const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE"};
+const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE", "SCHALL&RAUM"};
 const char *const C_SX[] = {"EMPTY", "SOLARIUM-23A"};
 const char *const C_MS[] = {"EMPTY", "HEXENKESSEL"};
 const char *const C_DR[] = {"EMPTY", "DROHNE", "SOLARIUM-23A", "FIKH-ST", "COLLAPSE"};
@@ -41,15 +41,15 @@ const char *const C_ERA[] = {"KLAR", "NEON", "KONFETTI", "CHROM", "STERNSTAUB"};
 const char *const C_VOICES[] = {"8", "16"};
 
 const ParamInfo P[NP] = {
-    {"osc_src", "OSC Donor", 0, 6, 0, K_CHOICE, C_OSC},
-    {"flt_src", "FILTER Donor", 0, 6, 3, K_CHOICE, C_FLT},
+    {"osc_src", "OSC Donor", 0, 7, 0, K_CHOICE, C_OSC},
+    {"flt_src", "FILTER Donor", 0, 7, 3, K_CHOICE, C_FLT},
     {"pm_src", "POLY MOD Slot", 0, 1, 1, K_CHOICE, C_PM},
     {"mod_src", "MOD Slot", 0, 1, 1, K_CHOICE, C_MOD},
     {"ds_src", "DISTORTION Slot", 0, 1, 0, K_CHOICE, C_DS},
     {"ch_src", "CHORUS Slot", 0, 3, 2, K_CHOICE, C_CH},
     {"lf_src", "LO-FI Slot", 0, 1, 0, K_CHOICE, C_LF},
     {"dl_src", "DELAY Slot", 0, 1, 1, K_CHOICE, C_DL},
-    {"rv_src", "REVERB Slot", 0, 3, 1, K_CHOICE, C_RV},
+    {"rv_src", "REVERB Slot", 0, 4, 1, K_CHOICE, C_RV},
     {"sx_src", "SOLARIUM FX Slot", 0, 1, 0, K_CHOICE, C_SX},
     {"ms_src", "MASTER Slot", 0, 1, 1, K_CHOICE, C_MS},
 
@@ -190,8 +190,9 @@ const char *const FT_SC[] = {"LPF -12", "LPF -24", "HPF -12", "HPF -24", "BPF", 
 const char *const FT_SOL[] = {"-"};
 const char *const FT_F5[] = {"LP 4-POLE"};
 const char *const FT_AR[] = {"STEREO", "STEREO HP/LP", "SERIAL", "PARALLEL"};
-const char *const *const FT[NSRC] = {FT_P6, FT_TG, FT_PP, FT_K37, FT_DU, FT_SC, FT_SOL, FT_F5, FT_AR};
-const int FT_N[NSRC] = {2, 4, 6, 4, 8, 6, 1, 1, 4};
+const char *const FT_MT[] = {"SERIES HP>LP", "STEREO", "PARALLEL"};   /* (MATRATZE's two ladders, as the Matriarch's modes) */
+const char *const *const FT[NSRC] = {FT_P6, FT_TG, FT_PP, FT_K37, FT_DU, FT_SC, FT_SOL, FT_F5, FT_AR, FT_SOL, FT_SOL, FT_MT};
+const int FT_N[NSRC] = {2, 4, 6, 4, 8, 6, 1, 1, 4, 1, 1, 3};
 
 const char *const TG_WAVES[] = {"TRI", "SAW", "PULSE", "TRI+SAW", "SAW+PULSE", "TRI+PULSE", "ALL"};
 const char *const SC_WAVES[] = {"SAW", "SQUARE", "PULSE", "TRI", "SINE", "SUPER SAW"};
@@ -256,6 +257,7 @@ const char *charLabel(int src)
     case S_SOL: return "PULSE W";
     case S_DU: return "GROUP";
     case S_YR: return "DETUNE";
+    case S_DR: return "RING MOD";
     default: return "VARIATION";
     }
 }
@@ -269,6 +271,11 @@ void waveText(int src, float v, char *out, int len)
     const bool oscB = (src & 0x100) != 0;   /* (src | 0x100: OSC B's) */
     src &= 0xff;
     switch (src) {
+    case S_DR: {      /* DR34MLESS: the CS-80's saw and square, the square narrowing (its PWM) */
+        static const char *const N[] = {"SAW", "SAW+SQR", "SQUARE", "PULSE", "NARROW"};
+        std::snprintf(out, (size_t)len, "%s", N[stepOf(v, 5)]);
+        break;
+    }
     case S_P6:
     case S_K37: {
         /* the continuous wave knob: triangle, saw, square, narrow pulse */

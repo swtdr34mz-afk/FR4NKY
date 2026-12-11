@@ -20,6 +20,7 @@
  * filters ported line by line into Engine.cpp). All calls from the audio thread. */
 #pragma once
 #include "HqHall.h"
+#include "sr/ShimmerRoom.h"
 #include "AnalogOut.h"
 #include "swtd_vcm.h"
 #include "Params.h"
@@ -132,6 +133,7 @@ private:
     dn::Compressor comp;
     dn::DjFilter dj;
     tz_s *reverb = nullptr;
+    ShimmerRoom shimmer;                            /* (SCHALL&RAUM in the REVERB slot) */
     float dlMixSm = 0.0f, sxMixSm = 0.0f;           /* (the mixes as heard: gliding to the knob) */
     int chWas = 0, rvWas = 0, rvEra = -1, lfWas = 0, dlWas = 0, sxWas = 0;
     std::vector<float> tL, tR;
