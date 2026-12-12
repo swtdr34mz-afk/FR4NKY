@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 0.1.3
 - Fixed: the TOUCH PLATES stayed silent when played with the mouse after a few quiet seconds (the lab had gone to sleep and they did not wake it)
 
 ## 0.1.2
