@@ -1048,10 +1048,10 @@ private:
             return;
         }
         wav.revealToUser();
-        URL("https://discord.com/channels/1575084208001523804/1576272891039719654").launchInDefaultBrowser();
+        URL("https://discord.com/channels/1575084208001523804/1581083936598138941").launchInDefaultBrowser();
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE YOUR MONSTER",
                                          "Your patch and its last seconds are in the folder that just opened:\n\n" + patch.getFileName() + "\n"
-                                             + wav.getFileName() + "\n\nDrag both into #user-patches on Discord and say what to play.",
+                                             + wav.getFileName() + "\n\nDrag both into the FR4NKY post in #presets on Discord and say what to play.",
                                          "OK", this);
     }
     void list()

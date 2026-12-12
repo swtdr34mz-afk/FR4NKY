@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- SHARE opens the new #presets forum on Discord (one post per instrument: reply in the FR4NKY one) instead of #user-patches
 
 ## 0.1.1
 - Fixed: changing a part while its section is zoomed in kept the old part's labels and plate under the new knobs (e.g. the CHORUS from F1VE showed PIPAPO's knobs over RATE and DEPTH)
