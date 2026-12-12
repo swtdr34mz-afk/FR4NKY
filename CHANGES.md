@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: the TOUCH PLATES stayed silent when played with the mouse after a few quiet seconds (the lab had gone to sleep and they did not wake it)
 
 ## 0.1.2
 - SHARE opens the new #presets forum on Discord (one post per instrument: reply in the FR4NKY one) instead of #user-patches
