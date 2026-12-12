@@ -2947,15 +2947,16 @@ void Fr4nkyEditor::resized()
 /* the codes, typed in the ? menu (as in the old fighting games: nowhere written down, passed on) */
 void Fr4nkyPanel::cheat(const String &typed)
 {
-    const String code = typed.toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+    /* (kept as fingerprints, not as words: the source is public, the codes are passed on by word of mouth) */
+    const auto code = typed.toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789").hashCode64();
     auto *b = dynamic_cast<UnlockBanner *>(banner);
     if (b == nullptr)
         return;
     juce::SharedResourcePointer<fk::Loot> loot;
-    if (code == "ABACABB") {   /* every part and every preset (the secret one stays secret) */
+    if (code == 69699310048160LL) {   /* every part and every preset (the secret one stays secret) */
         loot->unlockAll();
         b->show("ALL PARTS + PRESETS", {}, "KOMBAT KODE", "every part in its menu, every monster in the presets");
-    } else if (code == "FATALITY") {   /* a random monster from the parts you have */
+    } else if (code == 7574835965962406LL) {   /* a random monster from the parts you have */
         Random r;
         for (int p = 0; p < NP; p++) {
             const auto &i = info(p);
@@ -2975,12 +2976,12 @@ void Fr4nkyPanel::cheat(const String &typed)
             } else if (id.endsWith("_mix"))
                 proc.setValue(p, i.lo + (i.hi - i.lo) * 0.45f * r.nextFloat());
         }
-        b->show("FATALITY", {}, "FR4NKY", "a random monster - SAVE it if it's a keeper");
-    } else if (code == "ITSALIVE") {   /* the secret part: THE BRIDE, in the DRONE slot */
+        b->show("FINISH HIM!", {}, "FR4NKY", "a random monster - SAVE it if it's a keeper");
+    } else if (code == 7916634944355609LL) {   /* the secret part: THE BRIDE, in the DRONE slot */
         loot->unlockSecret();
         proc.setValue(DR_SRC, (float)DR_BRIDE);
         b->show("THE BRIDE", {}, "SECRET PART", "DROHNE and COLLAPSE in one - in the DRONE slot now");
-    } else if (code == "TOASTY")
+    } else if (code == 891137038584LL)
         b->show("TOASTY!", {}, "???", " ");
     else
         b->show("NOTHING HAPPENS", {}, "FR4NKY", "that is not a code");
