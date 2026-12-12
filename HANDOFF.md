@@ -51,6 +51,8 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
 - Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.
 
+## 12.12.2026: 0.1.3 (Plates wecken den Schlafmodus) ohne Dateien, weil der Release von einer Claude-Session ausgeloest wurde (Token ohne Release-Rechte). Releases nur ueber PR + Label automerge ausloesen, nie per direktem Push auf main.
+
 ## Stand 11.12.2026 abends: v0.1.0 RELEASED (21:20)
 - PR #3 gemergt, auto-release.yml neu im Repo (Notizen unter ## Unreleased, VERSION setzt der Release), v0.1.0 mit allen Dateien (Win/Mac pkg/Linux).
 - Homepage-Karte (Synths, oben), img/fr4nky.jpg, Manual online; Discord-Post lief automatisch (new -> vst) mit den Notizen aus

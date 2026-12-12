@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The TOUCH PLATES fix of 0.1.3 with all its downloads (0.1.3 came out without files)
 
 ## 0.1.3
 - Fixed: the TOUCH PLATES stayed silent when played with the mouse after a few quiet seconds (the lab had gone to sleep and they did not wake it)
