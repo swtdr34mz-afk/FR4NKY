@@ -107,7 +107,8 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     double sig = 0.0;
     for (int p = 0; p < NP; p++)
         sig += (double)raw[(size_t)p]->load() * (double)(p + 1);
-    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying) {
+    const bool platesHeld = engine.stage2.platesDown.load() != 0;   /* (the touch plates played with the mouse: no MIDI, so they wake it themselves) */
+    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying || platesHeld) {
         asleep = false;
         quietSamples = 0;
     }
@@ -161,7 +162,7 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     lfoNow = engine.lfoShown();
     compGr = engine.compReduction();
     outLevel = buffer.getMagnitude(0, 0, n);
-    if (outLevel < 1.0e-5f && voicesOn == 0) {
+    if (outLevel < 1.0e-5f && voicesOn == 0 && !platesHeld) {
         quietSamples += n;
         if (quietSamples > (int)(getSampleRate() * 3.0))
             asleep = true;
