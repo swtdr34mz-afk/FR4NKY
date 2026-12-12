@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 0.1.2
 - SHARE opens the new #presets forum on Discord (one post per instrument: reply in the FR4NKY one) instead of #user-patches
 
 ## 0.1.1
