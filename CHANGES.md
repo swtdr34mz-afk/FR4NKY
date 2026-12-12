@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: changing a part while its section is zoomed in kept the old part's labels and plate under the new knobs (e.g. the CHORUS from F1VE showed PIPAPO's knobs over RATE and DEPTH)
 
 ## 0.1.0
 - Factory monsters as loot: INIT and three presets open in a fresh lab, one more with every second part you unlock (the preset menu says how far).
