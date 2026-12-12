@@ -26,7 +26,7 @@ const char *const C_DL[] = {"EMPTY", "CRUISE"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE", "SCHALL&RAUM"};
 const char *const C_SX[] = {"EMPTY", "SOLARIUM-23A"};
 const char *const C_MS[] = {"EMPTY", "HEXENKESSEL"};
-const char *const C_DR[] = {"EMPTY", "DROHNE", "SOLARIUM-23A", "FIKH-ST", "COLLAPSE"};
+const char *const C_DR[] = {"EMPTY", "DROHNE", "SOLARIUM-23A", "FIKH-ST", "COLLAPSE", "THE BRIDE"};
 const char *const C_MSRC[] = {"OFF", "LFO 1", "LFO 2", "FILTER ENV", "AMP ENV", "VELOCITY", "MOD WHEEL", "KEY", "OSC B", "NOISE"};
 const char *const C_MDST[] = {"OFF", "PITCH", "PITCH A", "PITCH B", "WAVE A", "WAVE B", "CUTOFF", "RESONANCE", "OSC MIX", "FM",
                               "AMP", "PAN"};
@@ -159,7 +159,7 @@ const ParamInfo P[NP] = {
     {"g_vintage", "Vintage", 0, 1, 0.3f, K_KNOB, nullptr},
     {"g_bend", "Bend Range", 1, 12, 2, K_INT, nullptr},
     {"g_volume", "Volume", 0, 1, 0.7f, K_KNOB, nullptr},
-    {"dr_src", "DRONE Slot", 0, 4, 0, K_CHOICE, C_DR},
+    {"dr_src", "DRONE Slot", 0, 5, 0, K_CHOICE, C_DR},
     {"dr_prog", "Drone Program", 0, 63, 1, K_INT, nullptr},
     {"dr_run", "Drone Run", 0, 1, 1, K_SWITCH, nullptr},
     {"dr_pitch", "Drone Pitch", -12, 12, 0, K_INT, nullptr},
@@ -318,7 +318,8 @@ namespace fk
 int droneProgCount(int src)
 {
     switch (src) {
-    case DR_DROHNE: return dro::numPresets();
+    case DR_DROHNE:
+    case DR_BRIDE: return dro::numPresets();
     case DR_SOLARIUM: return sol::numPresets();
     case DR_FIKH: return FK_NALGO;
     case DR_COLLAPSE: return ColDrone::count();
@@ -330,7 +331,8 @@ const char *droneProgName(int src, int prog)
     const int n = droneProgCount(src);
     const int k = ((prog % n) + n) % n;
     switch (src) {
-    case DR_DROHNE: return dro::presetName(k);
+    case DR_DROHNE:
+    case DR_BRIDE: return dro::presetName(k);
     case DR_SOLARIUM: return sol::presetName(k);
     case DR_FIKH: return FK_ALGOS[k].name;
     case DR_COLLAPSE: return ColDrone::name(k);

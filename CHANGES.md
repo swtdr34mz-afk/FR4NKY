@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- The ? menu has a new line: Enter code... Some say there is a part in the lab that no amount of work unlocks.
 
 ## 0.1.4
 - The TOUCH PLATES fix of 0.1.3 with all its downloads (0.1.3 came out without files)

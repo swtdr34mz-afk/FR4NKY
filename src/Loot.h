@@ -17,7 +17,7 @@ namespace fk {
 class Loot
 {
 public:
-    enum Kind { SWAPS, SAVED, STARTERS, SHARED, LAB_MIN, PATCH_MIN };
+    enum Kind { SWAPS, SAVED, STARTERS, SHARED, LAB_MIN, PATCH_MIN, SECRET };   /* (SECRET: only a code frees it) */
     struct Part {
         int param, choice;
     };
@@ -26,7 +26,8 @@ public:
         int kind, need;
         Part parts[4];              /* (param -1: no more) */
     };
-    static constexpr int N = 15;
+    static constexpr int N = 16;
+    static constexpr int BRIDE = 15;   /* (the secret one) */
     static const Prize &prize(int i);
     /* the parts a fresh lab has (the starters: STARTERS counts them used) */
     static constexpr int NSTART = 10;
@@ -63,6 +64,8 @@ public:
     juce::String progress(int i) const
     {
         const auto &p = prize(i);
+        if (p.kind == SECRET)
+            return "???";
         const int now = juce::jmin(p.need, count(p.kind));
         return juce::String(now) + " / " + juce::String(p.need) + (p.kind == LAB_MIN || p.kind == PATCH_MIN ? " min" : "");
     }
@@ -104,6 +107,23 @@ public:
         if (juce::Time::getMillisecondCounterHiRes() - lastSave > 15000.0)
             save();
     }
+    /* the codes (as in the old fighting games): every part but the secret one, or the secret one */
+    int unlockAll()
+    {
+        int n = 0;
+        for (int i = 0; i < N; i++)
+            if (prize(i).kind != SECRET && !has(i))
+                won |= 1u << i, n++;
+        save();
+        return n;
+    }
+    bool unlockSecret()
+    {
+        const bool was = has(BRIDE);
+        won |= 1u << BRIDE;
+        save();
+        return !was;
+    }
     /* prizes won since the last call (the panel shows them) */
     juce::Array<int> takeNew()
     {
@@ -121,6 +141,7 @@ private:
         case SHARED: return shared;
         case LAB_MIN: return (int)(total / 60.0);
         case PATCH_MIN: return (int)(bestPatch / 60.0);
+        case SECRET: return 0;
         default: {
             int n = 0;
             for (int i = 0; i < NSTART; i++)

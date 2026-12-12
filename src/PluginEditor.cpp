@@ -951,7 +951,7 @@ public:
         for (int k = 0; k < c->choices.size(); k++) {
             const int pz = loot->prizeOf(sp, k);
             if (pz >= 0 && !loot->has(pz))            /* (locked: how to earn it, how far along) */
-                m.addItem(k + 1, c->choices[k] + "   - LOCKED: " + fk::Loot::prize(pz).how + " (" + loot->progress(pz) + ")", false, false);
+                m.addItem(k + 1, (pz == fk::Loot::BRIDE ? String("???") : c->choices[k]) + "   - LOCKED: " + fk::Loot::prize(pz).how + " (" + loot->progress(pz) + ")", false, false);
             else
                 m.addItem(k + 1, c->choices[k], true, k == c->getIndex());
         }
@@ -1235,6 +1235,8 @@ Fr4nkyPanel::Style Fr4nkyPanel::styleRaw(int m) const
             return donor(S_SOL);
         if (d == DR_FIKH)
             return mk(steelT, steelB, legend, 0xffff2a2a, glass, rvart::BLACK, 1, "FIKH-ST", dart::FK);
+        if (d == DR_BRIDE)   /* (bone white on black) */
+            return mk(0xff1d1c20, 0xff121114, legend, 0xffe8e2d0, glass, rvart::BLACK, 1, "THE BRIDE", dart::DRO);
         if (d == DR_COLLAPSE)   /* (its acid green on old metal) */
             return mk(0xff2a3330, 0xff1a201e, legend, 0xff7dff3a, glass, rvart::BLACK, 1, "COLLAPSE", dart::FK);
         return mk(steelT, steelB, legend, 0xff35e0ff, glass, rvart::BLACK, 1, "DROHNE", dart::DRO);
@@ -1594,9 +1596,9 @@ class UnlockBanner : public Component, private Timer
 public:
     static constexpr int TW = 380, TH = 74;   /* (the notice; the component: its slide room) */
     UnlockBanner() { setInterceptsMouseClicks(false, false); setVisible(false); }
-    void show(const String &part, const String &how)
+    void show(const String &part, const String &how, const String &head = "FR4NKY  -  PART UNLOCKED", const String &line = {})
     {
-        queue.add({part, how});
+        queue.add({part, how, head, line});
         if (!isTimerRunning())
             next();
     }
@@ -1630,13 +1632,13 @@ public:
         card = card.reduced(4.0f, 9.0f);
         g.setColour(Colour(0xffa9b0b4));
         g.setFont(rvui::font(Face::label, 12.0f));
-        g.drawText("FR4NKY  -  PART UNLOCKED", card.removeFromTop(15.0f), Justification::centredLeft);
+        g.drawText(cur.head, card.removeFromTop(15.0f), Justification::centredLeft);
         g.setColour(Colour(0xffff4b3e));
         g.setFont(rvui::font(Face::title, 21.0f));
         g.drawFittedText(cur.part, card.removeFromTop(26.0f).toNearestInt(), Justification::centredLeft, 1, 0.6f);
         g.setColour(Colour(0xffd9dccb).withAlpha(0.85f));
         g.setFont(rvui::font(Face::label, 12.0f));
-        g.drawFittedText("for: " + cur.how + "  -  in its slot's menu now", card.toNearestInt(), Justification::centredLeft, 1, 0.7f);
+        g.drawFittedText(cur.line.isNotEmpty() ? cur.line : "for: " + cur.how + "  -  in its slot's menu now", card.toNearestInt(), Justification::centredLeft, 1, 0.7f);
     }
 
     void settleForShot() { born -= 1000.0; }
@@ -1644,7 +1646,7 @@ public:
 private:
     static constexpr float HOLD = 4.2f;   /* (seconds on screen, the slides included) */
     struct Item {
-        String part, how;
+        String part, how, head, line;
     };
     void next()
     {
@@ -2103,8 +2105,11 @@ void Fr4nkyPanel::layoutControls()
 
 void Fr4nkyPanel::showBannerForShot(const String &part, const String &how)
 {
-    if (auto *b = dynamic_cast<UnlockBanner *>(banner))
-        b->show(part, how), b->settleForShot();
+    if (auto *b = dynamic_cast<UnlockBanner *>(banner)) {
+        if (part.isNotEmpty())   /* (empty: only the one already showing, at full light) */
+            b->show(part, how);
+        b->settleForShot();
+    }
 }
 
 void Fr4nkyPanel::timerCallback()
@@ -2888,6 +2893,18 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
     sized = true;
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, "FR4NKY");
+    help.onCode = [this] {
+        auto *w = new AlertWindow("ENTER CODE", {}, MessageBoxIconType::NoIcon, this);
+        w->addTextEditor("code", {});
+        w->addButton("OK", 1, KeyPress(KeyPress::returnKey));
+        w->addButton("Cancel", 0, KeyPress(KeyPress::escapeKey));
+        Component::SafePointer<Fr4nkyEditor> self(this);
+        w->enterModalState(true, ModalCallbackFunction::create([self, w](int r) {
+                               if (r == 1 && self != nullptr)
+                                   self->panel.cheat(w->getTextEditorContents("code"));
+                           }),
+                           true);
+    };
     addAndMakeVisible(help);
     help.place(HELP_X, HELP_Y, HELP_D);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
@@ -2925,4 +2942,47 @@ void Fr4nkyEditor::resized()
     proc.uiScale = s;
     proc.uiScaleSet = true;
     winsize::remember("FR4NKY", (double)s);
+}
+
+/* the codes, typed in the ? menu (as in the old fighting games: nowhere written down, passed on) */
+void Fr4nkyPanel::cheat(const String &typed)
+{
+    /* (kept as fingerprints, not as words: the source is public, the codes are passed on by word of mouth) */
+    const auto code = typed.toUpperCase().retainCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789").hashCode64();
+    auto *b = dynamic_cast<UnlockBanner *>(banner);
+    if (b == nullptr)
+        return;
+    juce::SharedResourcePointer<fk::Loot> loot;
+    if (code == 69699310048160LL) {   /* every part and every preset (the secret one stays secret) */
+        loot->unlockAll();
+        b->show("ALL PARTS + PRESETS", {}, "KOMBAT KODE", "every part in its menu, every monster in the presets");
+    } else if (code == 7574835965962406LL) {   /* a random monster from the parts you have */
+        Random r;
+        for (int p = 0; p < NP; p++) {
+            const auto &i = info(p);
+            const String id(i.id);
+            if (id.endsWith("_src") && !(id.length() == 6 && id[0] == 'm' && CharacterFunctions::isDigit(id[1]))) {   /* (the slots, not the mod matrix) */
+                Array<int> open;
+                for (int c = (int)i.lo; c <= (int)i.hi; c++)
+                    if (!loot->locked(p, c))
+                        open.add(c);
+                if (open.size() > 1 && open[0] == 0 && r.nextFloat() < 0.7f)
+                    open.remove(0);   /* (mostly a part in every slot, now and then one left empty) */
+                if (!open.isEmpty())
+                    proc.setValue(p, (float)open[r.nextInt(open.size())]);
+            } else if (i.kind == K_KNOB && (id.startsWith("o_") || id.startsWith("f_") || id.startsWith("fe_") || id.startsWith("ae_") ||
+                                            id.startsWith("l_") || id.startsWith("l2_") || id.startsWith("pm_"))) {
+                proc.setValue(p, i.lo + (i.hi - i.lo) * (0.15f + 0.7f * r.nextFloat()));   /* (never the far ends) */
+            } else if (id.endsWith("_mix"))
+                proc.setValue(p, i.lo + (i.hi - i.lo) * 0.45f * r.nextFloat());
+        }
+        b->show("FINISH HIM!", {}, "FR4NKY", "a random monster - SAVE it if it's a keeper");
+    } else if (code == 7916634944355609LL) {   /* the secret part: THE BRIDE, in the DRONE slot */
+        loot->unlockSecret();
+        proc.setValue(DR_SRC, (float)DR_BRIDE);
+        b->show("THE BRIDE", {}, "SECRET PART", "DROHNE and COLLAPSE in one - in the DRONE slot now");
+    } else if (code == 891137038584LL)
+        b->show("TOASTY!", {}, "???", " ");
+    else
+        b->show("NOTHING HAPPENS", {}, "FR4NKY", "that is not a code");
 }

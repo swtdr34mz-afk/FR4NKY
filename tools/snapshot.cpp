@@ -112,6 +112,13 @@ int main(int argc, char **argv)
             if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c))
                 pn->showBannerForShot(fk::Loot::prize(std::atoi(bn)).part, fk::Loot::prize(std::atoi(bn)).how);
     }
+    if (const char *cc = std::getenv("FR4NKY_CHEAT")) {   /* a code typed in the ? menu, its notice at full light */
+        for (auto *c : ed->getChildren())
+            if (auto *pn = dynamic_cast<Fr4nkyPanel *>(c)) {
+                pn->cheat(cc);
+                pn->showBannerForShot({}, {});
+            }
+    }
     if (std::getenv("FR4NKY_PERF")) {   /* what a frame costs: the whole panel, and the parts that move while playing */
         juce::Image im(juce::Image::RGB, (int)(Fr4nkyPanel::W * scale), (int)(Fr4nkyPanel::H * scale), true);
         auto run = [&](const char *name, juce::Rectangle<int> r) {

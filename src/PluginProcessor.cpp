@@ -25,7 +25,8 @@ const fk::Loot::Prize &fk::Loot::prize(int i)
         {"SOLARIUM FX + DRONE", "share 3 patches", L::SHARED, 3, {{fk::SX_SRC, 1}, {fk::DR_SRC, fk::DR_SOLARIUM}, {-1, 0}}},
         {"FIKH-ST + CRUISE FILTER", "45 minutes in the lab", L::LAB_MIN, 45, {{fk::DR_SRC, fk::DR_FIKH}, {fk::FLT_SRC, 6}, {-1, 0}}},
         {"MATRATZE FILTER", "change parts 25 times", L::SWAPS, 25, {{fk::FLT_SRC, 7}, {-1, 0}}},
-        {"DR34MLESS OSCILLATORS", "60 minutes in the lab", L::LAB_MIN, 60, {{fk::OSC_SRC, 7}, {-1, 0}}}};
+        {"DR34MLESS OSCILLATORS", "60 minutes in the lab", L::LAB_MIN, 60, {{fk::OSC_SRC, 7}, {-1, 0}}},
+        {"THE BRIDE", "a secret code", L::SECRET, 1, {{fk::DR_SRC, fk::DR_BRIDE}, {-1, 0}}}};
     return P[juce::jlimit(0, N - 1, i)];
 }
 

@@ -86,7 +86,7 @@ constexpr int NSOLFX = 24;
 constexpr int NFXORDER = 6;           /* 0 DIST, 1 CHORUS, 2 LO-FI, 3 DELAY, 4 REVERB, 5 SOL FX */
 void fxOrder(int index, int out[NFXORDER]);          /* the permutation's number -> the effects in order */
 int fxOrderIndex(const int order[NFXORDER]);         /* and back */
-enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, DR_COLLAPSE, NDRONE };
+enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, DR_COLLAPSE, DR_BRIDE, NDRONE };   /* (THE BRIDE: DROHNE and COLLAPSE together, a secret) */
 int droneProgCount(int src);          /* the donor's programs (FIKH-ST: its algorithms) */
 const char *droneProgName(int src, int prog);
 } // namespace fk
