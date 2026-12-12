@@ -33,7 +33,7 @@ struct Stage2::Impl {
     FikhEngine fikh;
     ColDrone col;
     double bpm = 120.0;
-    std::vector<float> bl, br;
+    std::vector<float> bl, br, cl, cr;   /* (cl/cr: THE BRIDE's second voice) */
 
     /* what the drone runs now */
     int src = -1, prog = -1;
@@ -58,7 +58,7 @@ struct Stage2::Impl {
         col.allOff();
         const int n = droneProgCount(s);
         const int k = ((p % n) + n) % n;
-        if (s == DR_DROHNE) {
+        if (s == DR_DROHNE || s == DR_BRIDE) {
             dro::presetValues(k, base);
             for (int i = 0; i < dro::NPARAMS; i++)
                 drohne.set(i, base[i]);
@@ -81,6 +81,8 @@ struct Stage2::Impl {
             fikh.params(pv);
         } else if (s == DR_COLLAPSE)
             col.program(k);
+        if (s == DR_BRIDE)   /* (her drums: COLLAPSE's pattern of the same number) */
+            col.program(k % ColDrone::count());
         src = s;
         prog = p;
         run = false;
@@ -90,7 +92,7 @@ struct Stage2::Impl {
     void steer()
     {
         const float t = (tone - 0.5f) * 0.9f, m = (motion - 0.5f) * 0.9f;
-        if (src == DR_DROHNE) {
+        if (src == DR_DROHNE || src == DR_BRIDE) {
             for (int v = 0; v < dro::NV; v++) {
                 const int o = v * dro::VSTRIDE;
                 const bool mod = base[dro::V1_MOD + o] >= 0.5f;
@@ -130,6 +132,8 @@ struct Stage2::Impl {
             }
         } else if (src == DR_COLLAPSE)
             col.set(run, pitch, tone, motion, bpm);
+        if (src == DR_BRIDE)
+            col.set(run, pitch, tone, motion, bpm);
     }
 };
 
@@ -152,6 +156,8 @@ void Stage2::prepare(double sampleRate, int maxBlock)
     d->fikh.setSampleRate(sampleRate);
     d->fikh.reset();
     d->col.prepare(sampleRate);
+    d->cl.assign((size_t)d->maxBlock, 0.0f);
+    d->cr.assign((size_t)d->maxBlock, 0.0f);
     d->bl.assign((size_t)d->maxBlock, 0.0f);
     d->br.assign((size_t)d->maxBlock, 0.0f);
     /* the plates' engine: only its VCOs, played by the plates; every drone silent */
@@ -252,6 +258,17 @@ void Stage2::render(float *L, float *R, int n)
                 x.fikh.render(x.bl.data(), x.br.data(), m), g = GAIN_FIKH;
             else if (x.src == DR_COLLAPSE)
                 x.col.render(x.bl.data(), x.br.data(), m), g = GAIN_COL;
+            else if (x.src == DR_BRIDE) {   /* (DROHNE's bed, COLLAPSE's drums over it) */
+                x.drohne.render(x.bl.data(), x.br.data(), m);
+                std::fill(x.cl.begin(), x.cl.begin() + m, 0.0f);
+                std::fill(x.cr.begin(), x.cr.begin() + m, 0.0f);
+                x.col.render(x.cl.data(), x.cr.data(), m);
+                for (int s = 0; s < m; s++) {
+                    x.bl[(size_t)s] = x.bl[(size_t)s] * (GAIN_DRO * 0.75f) + x.cl[(size_t)s] * (GAIN_COL * 0.75f);
+                    x.br[(size_t)s] = x.br[(size_t)s] * (GAIN_DRO * 0.75f) + x.cr[(size_t)s] * (GAIN_COL * 0.75f);
+                }
+                g = 1.0f;
+            }
             const float k = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
             const float kc = 1.0f - std::exp(-1.0f / (0.12f * (float)x.sr));   /* (the cutoff's glide: ~120 ms) */
             const float nyq = 0.45f * (float)x.sr;

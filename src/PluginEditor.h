@@ -24,6 +24,7 @@
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
 public:
+    void cheat(const juce::String &code);   /* (the ? menu: Enter code...) */
     static constexpr int W = 1640, H = 1170;
     explicit Fr4nkyPanel(Fr4nkyProcessor &);
     ~Fr4nkyPanel() override;

@@ -366,6 +366,7 @@ public:
     /* the built-in manual (src/ManualText.h's kManual, mantext.py): "Manual" opens it in the plugin, offline */
     HelpButton &withManual(const ManLine *lines, juce::String name) { man = lines; manName = std::move(name); return *this; }
     std::function<void()> onChange;
+    std::function<void()> onCode;   /* (set: the menu has "Enter code...") */
     explicit HelpButton(juce::String manualSlug) : slug(std::move(manualSlug))
     {
         setTooltip("HELP\nThe manual, and tooltips on / off.");
@@ -411,6 +412,7 @@ public:
         else m.addItem(1, "Open the manual");
         m.addItem(2, "Tooltips", true, HelpSettings::tips());
         if (zoomItem) m.addItem(3, "Section zoom", true, HelpSettings::zoom());
+        if (onCode) { m.addSeparator(); m.addItem(5, "Enter code..."); }
         juce::String s = slug;
         juce::Component::SafePointer<HelpButton> self(this);
         m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [s, self](int r) {
@@ -419,6 +421,7 @@ public:
             if (r == 2) HelpSettings::setTips(!HelpSettings::tips());
             if (r == 3) HelpSettings::setZoom(!HelpSettings::zoom());
             if ((r == 2 || r == 3) && self != nullptr && self->onChange) self->onChange();
+            if (r == 5 && self != nullptr && self->onCode) self->onCode();
         });
     }
 private:
