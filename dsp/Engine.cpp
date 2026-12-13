@@ -300,6 +300,9 @@ void Engine::prepare(double sampleRate, int maxBlock)
         tz_param(reverb, p, tz_param_info(p)->def);
     rvEra = -1;
     tL.assign((size_t)std::max(maxBlock, 64), 0.0f);
+    for (auto *b : {&dirL, &dirR, &fltL, &fltR})
+        b->assign((size_t)std::max(maxBlock, 64), 0.0f);
+    routeV[0] = Voice{}, routeV[1] = Voice{};
     tR.assign((size_t)std::max(maxBlock, 64), 0.0f);
     panic();
 }
@@ -1579,12 +1582,56 @@ void Engine::render(float *L, float *R, int n)
         }
     }
     stage2.update(P);
-    stage2.render(L, R, n);
-    fxRender(L, R, n);
-    analog.process(L, R, n);                         /* (the lab's output stage: EQ, exciter, the console) */
-    for (int s = 0; s < n; s++) {                    /* (a soft ceiling: nothing past 0 dBFS by much) */
-        L[s] = 1.05f * softT(L[s] * (1.0f / 1.05f));
-        R[s] = 1.05f * softT(R[s] * (1.0f / 1.05f));
+    const int busN = (int)dirL.size();
+    if (busN <= 0)   /* (not prepared yet) */
+        return;
+    for (int o = 0; o < n; o += busN) {              /* (in pieces the size of the buses) */
+        const int m = std::min(busN, n - o);
+        float *l = L + o, *r = R + o;
+        std::fill(dirL.begin(), dirL.begin() + m, 0.0f);
+        std::fill(dirR.begin(), dirR.begin() + m, 0.0f);
+        std::fill(fltL.begin(), fltL.begin() + m, 0.0f);
+        std::fill(fltR.begin(), fltR.begin() + m, 0.0f);
+        /* the drone and the plates: into the effects (FX), past them (DIRECT), or through the filter first (FILTER) */
+        stage2.render(l, r, dirL.data(), dirR.data(), fltL.data(), fltR.data(), m);
+        routeFilter(fltL.data(), fltR.data(), m);
+        for (int s = 0; s < m; s++)
+            l[s] += fltL[(size_t)s], r[s] += fltR[(size_t)s];
+        fxRender(l, r, m);
+        for (int s = 0; s < m; s++)
+            l[s] += dirL[(size_t)s], r[s] += dirR[(size_t)s];
+        analog.process(l, r, m);                     /* (the lab's output stage: EQ, exciter, the console) */
+        for (int s = 0; s < m; s++) {                /* (a soft ceiling: nothing past 0 dBFS by much) */
+            l[s] = 1.05f * softT(l[s] * (1.0f / 1.05f));
+            r[s] = 1.05f * softT(r[s] * (1.0f / 1.05f));
+        }
+    }
+}
+
+/* the filter in the FILTER slot once more, for the drone and the plates when their ROUTE says FILTER: the same donor
+ * and type, its CUTOFF, RESONANCE and DRIVE (no envelope: they have no keys). MATRATZE's and CRUISE's twin ladders
+ * stand in as KONSEQUENT's (one ladder is what fits a bus) */
+void Engine::routeFilter(float *l, float *r, int m)
+{
+    if ((int)std::lround(P[DR_ROUTE]) != RT_FILTER && (int)std::lround(P[PL_ROUTE]) != RT_FILTER)
+        return;
+    int src = (int)std::lround(P[FLT_SRC]), type = (int)std::lround(P[F_TYPE]);
+    if (src == S_MT || src == S_AR)
+        src = S_K37, type = 0;
+    const float res = clampf(P[F_RES], 0.0f, 1.0f) * 0.92f;
+    const float k = 1.0f - std::exp(-1.0f / (0.02f * sr));
+    for (auto &v : routeV)
+        v.drvNow = P[F_DRIVE];
+    for (int s = 0; s < m; s++) {
+        routeOct += (P[F_CUT] * 10.0f - routeOct) * k;   /* (the cutoff glides: no zipper) */
+        const float hz = minf(20.0f * fexp2(clampf(routeOct, -1.0f, 10.6f)), 0.42f * sr);
+        float a = filter(routeV[0], src, type, l[s] * 0.8f, hz, sr, res) * 1.25f;
+        float b = filter(routeV[1], src, type, r[s] * 0.8f, hz, sr, res) * 1.25f;
+        if (!std::isfinite(a) || !std::isfinite(b)) {
+            a = b = 0.0f;
+            routeV[0] = Voice{}, routeV[1] = Voice{};
+        }
+        l[s] = a, r[s] = b;
     }
 }
 } // namespace fk

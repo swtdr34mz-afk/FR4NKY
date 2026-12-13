@@ -26,6 +26,7 @@ const char *const C_DL[] = {"EMPTY", "CRUISE"};
 const char *const C_RV[] = {"EMPTY", "PIPAPO HALL", "F1VE PLATE", "TIMEZONE", "SCHALL&RAUM"};
 const char *const C_SX[] = {"EMPTY", "SOLARIUM-23A"};
 const char *const C_MS[] = {"EMPTY", "HEXENKESSEL"};
+const char *const C_ROUTE[] = {"FX", "DIRECT", "FILTER"};
 const char *const C_DR[] = {"EMPTY", "DROHNE", "SOLARIUM-23A", "FIKH-ST", "COLLAPSE", "THE BRIDE"};
 const char *const C_MSRC[] = {"OFF", "LFO 1", "LFO 2", "FILTER ENV", "AMP ENV", "VELOCITY", "MOD WHEEL", "KEY", "OSC B", "NOISE"};
 const char *const C_MDST[] = {"OFF", "PITCH", "PITCH A", "PITCH B", "WAVE A", "WAVE B", "CUTOFF", "RESONANCE", "OSC MIX", "FM",
@@ -178,6 +179,9 @@ const ParamInfo P[NP] = {
     {"ls_oct", "Low Split -1 Oct", 0, 1, 1, K_SWITCH, nullptr},
     {"ls_split", "Low Split Point", 24, 84, 60, K_INT, nullptr},
     {"ls_level", "Low Split Level", 0, 1, 0, K_KNOB, nullptr},
+    {"dr_route", "Drone Route", 0, 2, 0, K_CHOICE, C_ROUTE},
+    {"pl_route", "Plates Route", 0, 2, 0, K_CHOICE, C_ROUTE},
+    {"pl_hold", "Plates Hold", 0, 1, 0, K_SWITCH, nullptr},
 };
 
 /* each donor's filter, as its own plugin offers it */

@@ -160,6 +160,7 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     /* DRONE */
     {DR_PROG, Panel::M_DR, 160, 66, 28, CK_SEL, "PROGRAM", 240},
     {DR_RUN, Panel::M_DR, 340, 64, 30, CK_BTN, "RUN"},
+    {DR_ROUTE, Panel::M_DR, 470, 66, 28, CK_SEL, "ROUTE", 120},
     {DR_PITCH, Panel::M_DR, 62, 158, 58, CK_KNOB, "PITCH", 0, true},
     {DR_TONE, Panel::M_DR, 170, 158, 58, CK_KNOB, "TONE", 0, true},
     {DR_MOTION, Panel::M_DR, 278, 158, 58, CK_KNOB, "MOTION", 0, true},
@@ -167,6 +168,8 @@ CDef CTRL[] = {   /* (as drawn here; spread over each part's whole plate once, a
     {DR_LEVEL, Panel::M_DR, 510, 152, 70, CK_KNOB, "LEVEL"},
     /* TOUCH PLATES */
     {PL_OCT, Panel::M_PL, 790, 52, 26, CK_SEL, "OCTAVE", 90},
+    {PL_HOLD, Panel::M_PL, 790, 98, 22, CK_BTN, "HOLD"},
+    {PL_ROUTE, Panel::M_PL, 790, 170, 26, CK_SEL, "ROUTE", 90},
     {PL_WAVE_A, Panel::M_PL, 870, 66, 46, CK_KNOB, "WAVE A"},
     {PL_WAVE_B, Panel::M_PL, 940, 66, 46, CK_KNOB, "WAVE B"},
     {PL_REL, Panel::M_PL, 870, 160, 46, CK_KNOB, "RELEASE"},
@@ -804,7 +807,7 @@ public:
     void paint(Graphics &g) override
     {
         static const char *const NOTE[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
-        const unsigned down = pn.proc.stage2().platesDown.load();
+        const unsigned down = pn.proc.stage2().platesDown.load() | pn.proc.stage2().platesLatched.load();   /* (HOLD's ringing ones lit too) */
         const int oct = (int)pn.proc.value(PL_OCT);
         for (int i = 0; i < 12; i++) {
             auto p = plate(i);

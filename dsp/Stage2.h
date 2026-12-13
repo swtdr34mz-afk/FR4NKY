@@ -17,13 +17,15 @@ public:
     /* the panel's parameters (FR4NKY's P[]), each block before render */
     void update(const float *P);
     /* adds the drone and the plates to L, R */
-    void render(float *L, float *R, int n);
+    /* the drone and the plates each into the bus their ROUTE picks: fx (L, R), direct (DL, DR) or the filter (FL, FR) */
+    void render(float *L, float *R, float *DL, float *DR, float *FL, float *FR, int n);
     void plateNote(int note, float vel);             /* (audio thread) vel 0: off */
     void allOff();
     void tempo(double bpm, double ppq, bool playing);
 
     /* the panel's plates: pressed (bit per plate) and how hard (audio thread reads them) */
     std::atomic<unsigned> platesDown{0};
+    std::atomic<unsigned> platesLatched{0};   /* (HOLD: which plates ring on, for the panel) */
     std::atomic<float> plateVel[12];
     float droneLevelShown() const { return shown.load(); }
 
