@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
 
 ## 0.1.7
 - ROUTE for the DRONE and the TOUCH PLATES: through the effect slots (FX, as before), past them (DIRECT), or through the FILTER slot's filter first (FILTER)
