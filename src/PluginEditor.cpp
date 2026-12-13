@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginEditor.h"
+#include "SwtdMidiLearn.h"
 #include "Loot.h"
 #include "WindowSize.h"
 #include "ui/DonorArt.h"
@@ -19,10 +20,7 @@ bool hostMenu(Component &c, const MouseEvent &e, RangedAudioParameter *p)
     if (!e.mods.isPopupMenu())
         return false;
     if (p != nullptr)
-        if (auto *ed = c.findParentComponentOfClass<AudioProcessorEditor>())
-            if (auto *ctx = ed->getHostContext())
-                if (auto menu = ctx->getContextMenuForParameter(p))
-                    menu->showNativeMenu(ed->getMouseXYRelative());
+        swtd::MidiLearn::showMenuFor(c, p);   /* MIDI Learn / Forget MIDI, then the host's menu */
     return true;
 }
 

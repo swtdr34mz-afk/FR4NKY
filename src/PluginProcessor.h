@@ -5,6 +5,7 @@
  * files (FR4NKY/Presets in the user's application data). */
 #pragma once
 #include "Engine.h"
+#include "SwtdMidiLearn.h"
 #include "Presets.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -12,9 +13,11 @@
 /* MIDI notes on this channel play the touch plates (SOLARIUM's VCOs) instead of the voices */
 constexpr int PLATES_CHANNEL = 2;
 
-class Fr4nkyProcessor : public juce::AudioProcessor
+class Fr4nkyProcessor : public juce::AudioProcessor, public swtd::MidiLearnHost
 {
 public:
+    swtd::MidiLearn midiLearn;                   /* the plugin's own MIDI learn (saved with the project) */
+    swtd::MidiLearn &getMidiLearn() override { return midiLearn; }
     Fr4nkyProcessor();
     ~Fr4nkyProcessor() override = default;
 
