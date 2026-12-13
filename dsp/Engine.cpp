@@ -280,6 +280,7 @@ void Engine::prepare(double sampleRate, int maxBlock)
     hqHall.prepare(sr);
     shimmer.prepare(sr);
     analog.prepare(sr);
+    guard.prepare((float)sr);
     lofi->prepare(sr);
     chorusF5->prepare(sr);
     chP6.l.assign(8192, 0.0f);
@@ -465,6 +466,7 @@ void Engine::allOff()
 
 void Engine::panic()
 {
+    guard.reset();
     stage2.allOff();
     for (auto &v : V) {
         uint32_t seed = v.seed;
@@ -1601,10 +1603,8 @@ void Engine::render(float *L, float *R, int n)
         for (int s = 0; s < m; s++)
             l[s] += dirL[(size_t)s], r[s] += dirR[(size_t)s];
         analog.process(l, r, m);                     /* (the lab's output stage: EQ, exciter, the console) */
-        for (int s = 0; s < m; s++) {                /* (a soft ceiling: nothing past 0 dBFS by much) */
-            l[s] = 1.05f * softT(l[s] * (1.0f / 1.05f));
-            r[s] = 1.05f * softT(r[s] * (1.0f / 1.05f));
-        }
+        guard.process(l, r, m, false);               /* (a limiter riding the gain instead of a soft clip over everything:
+                                                        never distorted, never past -3 dBFS) */
     }
 }
 
