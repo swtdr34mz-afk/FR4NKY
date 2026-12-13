@@ -136,6 +136,8 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
     };
     for (const auto meta : midi) {
         const auto msg = meta.getMessage();
+        if (midiLearn.handle(msg, *this, false))   /* a learned CC comes first */
+            continue;
         renderTo(juce::jlimit(0, n, meta.samplePosition));
         if (msg.getChannel() == PLATES_CHANNEL && (msg.isNoteOn() || msg.isNoteOff()))   /* the touch plates' own channel */
             engine.stage2.plateNote(msg.getNoteNumber(), msg.isNoteOn() ? msg.getFloatVelocity() : 0.0f);
@@ -348,6 +350,7 @@ void Fr4nkyProcessor::getStateInformation(juce::MemoryBlock &destData)
     st.setProperty("uiScale", (double)uiScale.load(), nullptr);
     st.setProperty("uiScaleSet", uiScaleSet, nullptr);
     st.setProperty("presetName", presetName, nullptr);
+    midiLearn.save(st, *this);
     if (auto xml = st.createXml())
         copyXmlToBinary(*xml, destData);
 }
@@ -358,6 +361,7 @@ void Fr4nkyProcessor::setStateInformation(const void *data, int sizeInBytes)
     if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
         return;
     auto st = juce::ValueTree::fromXml(*xml);
+    midiLearn.load(st, *this);
     apvts.replaceState(st);
     if (st.hasProperty("uiScale")) {
         uiScale = (float)(double)st.getProperty("uiScale");
