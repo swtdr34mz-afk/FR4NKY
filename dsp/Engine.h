@@ -137,6 +137,10 @@ private:
     float dlMixSm = 0.0f, sxMixSm = 0.0f;           /* (the mixes as heard: gliding to the knob) */
     int chWas = 0, rvWas = 0, rvEra = -1, lfWas = 0, dlWas = 0, sxWas = 0;
     std::vector<float> tL, tR;
+    std::vector<float> dirL, dirR, fltL, fltR;      /* (the drone's and the plates' DIRECT and FILTER buses) */
+    Voice routeV[2];                                /* (FILTER route: the filter's second copy, left and right) */
+    float routeOct = 5.0f;
+    void routeFilter(float *l, float *r, int m);
 public:
     float compReduction() const { return comp.reductionDb(); }
 };

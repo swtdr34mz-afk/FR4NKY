@@ -192,6 +192,7 @@ static const swtd::TipText kTips[] = {
     { "PROGRAM", u8"Which drone of the donor." },
     { "DRONE RUN", u8"On: it sounds. Off: silence." },
     { "RUN", u8"On: it sounds. Off: silence." },
+    { "DRONE ROUTE", u8"Where it goes: FX through the effect slots, DIRECT past them, FILTER through the FILTER slot's filter first (its CUTOFF, RESONANCE, DRIVE), then the effects." },
     { "PLATES TOUCH PLATES", u8"Click and hold a plate: it plays its note." },
     { "TOUCH PLATES", u8"Click and hold a plate: it plays its note." },
     { "PLATES OCTAVE", u8"Which octave." },
@@ -200,4 +201,7 @@ static const swtd::TipText kTips[] = {
     { "PLATES RELEASE", u8"How long it rings." },
     { "RELEASE", u8"How long it rings." },
     { "PLATES LEVEL", u8"How loud." },
+    { "PLATES HOLD", u8"On: a click starts a plate, the next click stops it. Chords, drones, hands free." },
+    { "HOLD", u8"On: a click starts a plate, the next click stops it. Chords, drones, hands free." },
+    { "PLATES ROUTE", u8"Where they go: FX, DIRECT or through the FILTER first, as for the drone." },
 };

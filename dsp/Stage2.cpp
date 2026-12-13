@@ -41,6 +41,9 @@ struct Stage2::Impl {
     int fikhNote = -1;
     float base[512] = {};                /* the loaded program's values (the knobs move round them) */
     float level = 0.0f, levelSm = 0.0f, platesLevel = 0.0f, platesSm = 0.0f;
+    int drRoute = 0, plRoute = 0;
+    bool hold = false;
+    bool latched[128] = {};   /* (HOLD: the notes a press left ringing) */
     /* the drone's low-pass: two state-variable stages (24 dB), a little resonance for the glassy edge drones like;
      * the cutoff glides (a slow sweep is the point with a drone), log from 30 Hz to fully open */
     float cut = 1.0f, cutSm = 1.0f, lp[2][2][2] = {};
@@ -191,6 +194,14 @@ void Stage2::update(const float *P)
     d->plates.set(sol::VB_R, P[PL_REL]);
     d->platesLevel = P[PL_LEVEL] * P[PL_LEVEL];
     d->platesOct = (int)std::lround(P[PL_OCT]);
+    d->drRoute = std::clamp((int)std::lround(P[DR_ROUTE]), 0, 2);
+    d->plRoute = std::clamp((int)std::lround(P[PL_ROUTE]), 0, 2);
+    const bool hold = P[PL_HOLD] >= 0.5f;
+    if (d->hold && !hold)   /* (HOLD off: what it held lets go) */
+        for (int k = 0; k < 128; k++)
+            if (d->latched[k])
+                d->plates.noteOff(k, true), d->latched[k] = false;
+    d->hold = hold;
 
     /* the panel's plates: what changed since the last block */
     const unsigned now = platesDown.load();
@@ -198,6 +209,16 @@ void Stage2::update(const float *P)
     for (int i = 0; i < 12; i++) {
         if (!(diff & (1u << i)))
             continue;
+        if (hold) {   /* HOLD: a press starts the note or stops it, letting go does nothing */
+            if (now & (1u << i)) {
+                const int note = std::clamp(12 * (d->platesOct + 1) + i, 0, 127);
+                if (d->latched[note])
+                    d->plates.noteOff(note, true), d->latched[note] = false;
+                else
+                    d->plates.noteOn(note, plateVel[i].load(), true), d->latched[note] = true;
+            }
+            continue;
+        }
         if (now & (1u << i)) {
             const int note = 12 * (d->platesOct + 1) + i;
             d->plateSounding[i] = note;
@@ -208,10 +229,24 @@ void Stage2::update(const float *P)
         }
     }
     d->platesHeld = now;
+    unsigned lit = 0;   /* (the panel lights the plates HOLD keeps ringing) */
+    for (int i = 0; i < 12; i++)
+        if (d->latched[std::clamp(12 * (d->platesOct + 1) + i, 0, 127)])
+            lit |= 1u << i;
+    platesLatched.store(lit);
 }
 
 void Stage2::plateNote(int note, float vel)
 {
+    if (d->hold && note >= 0 && note < 128) {   /* HOLD over MIDI too: a key starts or stops, the release does nothing */
+        if (vel > 0.0f) {
+            if (d->latched[note])
+                d->plates.noteOff(note, true), d->latched[note] = false;
+            else
+                d->plates.noteOn(note, vel, true), d->latched[note] = true;
+        }
+        return;
+    }
     if (vel > 0.0f)
         d->plates.noteOn(note, vel, true);
     else
@@ -223,6 +258,7 @@ void Stage2::allOff()
     d->drohne.allNotesOff();
     d->solDrone.allNotesOff();
     d->plates.allNotesOff();
+    std::fill(std::begin(d->latched), std::end(d->latched), false);
     d->fikh.allOff();
     d->fikhNote = -1;
     d->col.allOff();
@@ -238,15 +274,17 @@ void Stage2::tempo(double bpm, double ppq, bool playing)
         d->bpm = bpm;
 }
 
-void Stage2::render(float *L, float *R, int n)
+void Stage2::render(float *L0, float *R0, float *DL, float *DR, float *FL, float *FR, int n)
 {
     auto &x = *d;
+    float *busL[3] = {L0, DL, FL}, *busR[3] = {R0, DR, FR};
     float peak = 0.0f;
     for (int o = 0; o < n; o += x.maxBlock) {
         const int m = std::min(x.maxBlock, n - o);
         /* the drone (only the one in the slot runs; the others cost nothing) */
         const float target = x.level;
         if (x.src != DR_EMPTY || x.levelSm > 1e-5f) {
+            float *L = busL[x.drRoute], *R = busR[x.drRoute];
             std::fill(x.bl.begin(), x.bl.begin() + m, 0.0f);
             std::fill(x.br.begin(), x.br.begin() + m, 0.0f);
             float g = 0.0f;
@@ -314,6 +352,7 @@ void Stage2::render(float *L, float *R, int n)
         std::fill(x.bl.begin(), x.bl.begin() + m, 0.0f);
         std::fill(x.br.begin(), x.br.begin() + m, 0.0f);
         x.plates.render(x.bl.data(), x.br.data(), m);
+        float *L = busL[x.plRoute], *R = busR[x.plRoute];
         const float kp = 1.0f - std::exp(-(float)m / (0.03f * (float)x.sr));
         x.platesSm += (x.platesLevel - x.platesSm) * kp;
         const float a = x.platesSm * GAIN_PLATES;

@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- ROUTE for the DRONE and the TOUCH PLATES: through the effect slots (FX, as before), past them (DIRECT), or through the FILTER slot's filter first (FILTER)
+- HOLD for the TOUCH PLATES: a click starts a plate, the next click stops it
 
 ## 0.1.6
 - HiDPI screens (Cubase on Windows at 150 % or 200 %): the window fits the screen, resize corner included <!-- no-announce -->

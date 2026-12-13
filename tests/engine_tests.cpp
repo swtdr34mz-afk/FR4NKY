@@ -405,6 +405,46 @@ int main()
             check("drone cutoff takes the highs away", r);
             e.setParam(DR_CUT, 1.0f);
         }
+        /* ROUTE: the drone through the FILTER (cutoff low: its highs gone), DIRECT and FX all finite; every filter donor */
+        {
+            auto hf = [&](int route, float cut, int flt, float res = 0.3f) {
+                Engine x;
+                for (int p = 0; p < NP; p++)
+                    x.setParam(p, info(p).def);
+                x.setParam(DR_SRC, (float)DR_DROHNE);
+                x.setParam(DR_PROG, 1);
+                x.setParam(DR_ROUTE, (float)route);
+                x.setParam(FLT_SRC, (float)flt);
+                x.setParam(F_CUT, cut);
+                x.setParam(F_RES, res);
+                x.prepare(48000.0, 512);
+                std::vector<float> L(512), R(512);
+                double h = 0.0, prev = 0.0;
+                bool fin = true;
+                for (int b = 0; b < 2 * 48000 / 512; b++) {
+                    x.render(L.data(), R.data(), 512);
+                    for (int i = 0; i < 512; i++) {
+                        fin = fin && std::isfinite(L[(size_t)i]) && std::fabs(L[(size_t)i]) < 1.2f;
+                        if (b > 48000 / 512)
+                            h += (L[(size_t)i] - prev) * (L[(size_t)i] - prev);
+                        prev = L[(size_t)i];
+                    }
+                }
+                return fin ? h : -1.0;
+            };
+            Result r;
+            r.finite = true;
+            r.peak = 0.5f;
+            for (int f = 0; f < NFLT_SRC; f++) {
+                const double open = hf(RT_FILTER, 1.0f, f), low = hf(RT_FILTER, 0.2f, f);
+                r.finite = r.finite && hf(RT_FILTER, 0.35f, f, 1.0f) >= 0.0;   /* (resonance at full: loud, still finite) */
+                r.finite = r.finite && open > 0.0 && low >= 0.0 && low < open * 0.8;
+                if (!(open > 0.0 && low >= 0.0 && low < open * 0.8))
+                    std::printf("route FILTER %s: open %.4g low %.4g\n", info(FLT_SRC).choices[f], open, low);
+            }
+            r.finite = r.finite && hf(RT_DIRECT, 0.2f, 3) > 0.0 && hf(RT_FX, 0.2f, 3) > 0.0;
+            check("drone ROUTE: FILTER darkens it (every filter donor), DIRECT and FX sound", r);
+        }
         /* LOW SPLIT: a key under the split point sounds an octave down on its own voice, at its LEVEL; off at 0 */
         {
             auto low = [&](float level) {

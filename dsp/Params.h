@@ -57,6 +57,7 @@ enum Param {
     DR_CUT,                           /* the drone's low-pass (added last: older projects keep their parameter numbers) */
     L_RETRIG, L2_RETRIG,              /* the LFOs start over with each key */
     LS_OCT, LS_SPLIT, LS_LEVEL,       /* LOW SPLIT: a mono bass voice under the split point (LEVEL 0: off) */
+    DR_ROUTE, PL_ROUTE, PL_HOLD,      /* where the drone and the plates go (FX, DIRECT, FILTER); the plates latch */
     NP
 };
 
@@ -86,6 +87,7 @@ constexpr int NSOLFX = 24;
 constexpr int NFXORDER = 6;           /* 0 DIST, 1 CHORUS, 2 LO-FI, 3 DELAY, 4 REVERB, 5 SOL FX */
 void fxOrder(int index, int out[NFXORDER]);          /* the permutation's number -> the effects in order */
 int fxOrderIndex(const int order[NFXORDER]);         /* and back */
+enum Route { RT_FX, RT_DIRECT, RT_FILTER };
 enum DroneSrc { DR_EMPTY, DR_DROHNE, DR_SOLARIUM, DR_FIKH, DR_COLLAPSE, DR_BRIDE, NDRONE };   /* (THE BRIDE: DROHNE and COLLAPSE together, a secret) */
 int droneProgCount(int src);          /* the donor's programs (FIKH-ST: its algorithms) */
 const char *droneProgName(int src, int prog);
