@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 0.1.7
 - ROUTE for the DRONE and the TOUCH PLATES: through the effect slots (FX, as before), past them (DIRECT), or through the FILTER slot's filter first (FILTER)
 - HOLD for the TOUCH PLATES: a click starts a plate, the next click stops it
 
