@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Fixed: old hover-tip texts could stay on screen over the panel after the tip faded out (Windows, e.g. Studio One) until the window was resized. <!-- no-announce -->
 
 ## 0.1.5
 - The ? menu has a new line: Enter code... Some say there is a part in the lab that no amount of work unlocks.
