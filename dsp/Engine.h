@@ -22,6 +22,7 @@
 #include "HqHall.h"
 #include "sr/ShimmerRoom.h"
 #include "AnalogOut.h"
+#include "SwtdOutStage.h"
 #include "swtd_vcm.h"
 #include "Params.h"
 #include "tg/Dsp.h"
@@ -112,6 +113,7 @@ private:
     std::unique_ptr<pk::Fx> chorus, hall;
     HqHall hqHall;                               /* (PIPAPO's hall, made anew) */
     AnalogOut analog;                            /* (the output stage) */
+    swtdout::AnalogOut guard;                    /* (the high guard and the limiter at the end, as OBERBUERGERMEISTER's) */
     swtd_vcm_card_t vcm[MAXV] = {};
     float vcmAmt = -1.0f;
     std::unique_ptr<f5::Effect> lofi, chorusF5;
