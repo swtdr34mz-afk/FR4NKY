@@ -441,6 +441,7 @@ public:
     /* the built-in manual (src/ManualText.h's kManual, mantext.py): "Manual" opens it in the plugin, offline */
     HelpButton &withManual(const ManLine *lines, juce::String name) { man = lines; manName = std::move(name); return *this; }
     std::function<void()> onChange;
+    std::function<void()> onCode;   /* (set: the menu has "Enter code...") */
     explicit HelpButton(juce::String manualSlug) : slug(std::move(manualSlug))
     {
         setTooltip("HELP\nThe manual, and tooltips on / off.");
@@ -498,6 +499,7 @@ public:
         m.addSeparator();
         m.addItem(5, "Support me on Ko-fi");
         if (zoomItem) m.addItem(3, "Section zoom", true, HelpSettings::zoom());
+        if (onCode) { m.addSeparator(); m.addItem(6, "Enter code..."); }
         juce::String s = slug;
         juce::Component::SafePointer<HelpButton> self(this);
         m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [s, self](int r) {
@@ -507,6 +509,7 @@ public:
             if (r == 5) juce::URL(KofiButton::url).launchInDefaultBrowser();
             if (r == 3) HelpSettings::setZoom(!HelpSettings::zoom());
             if ((r == 2 || r == 3) && self != nullptr && self->onChange) self->onChange();
+            if (r == 6 && self != nullptr && self->onCode) self->onCode();
         });
     }
     void visibilityChanged() override { kofi.setVisible(isVisible()); }
