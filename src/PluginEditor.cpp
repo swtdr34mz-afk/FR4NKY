@@ -2907,6 +2907,7 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
                            true);
     };
     addAndMakeVisible(help);
+    help.kofiNear(-1.87f, 0.0f);   /* Ko-fi centred between the subtitle and the ? */
     help.place(HELP_X, HELP_Y, HELP_D);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         swtd::Found f;
