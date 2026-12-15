@@ -243,13 +243,6 @@ private:
 /* The manual inside the plugin, no internet needed: the "?" -> "Manual". Its text is the homepage manual without pictures,
    made by tools/manuals/mantext.py into the plugin's src/ManualText.h (kManual). Shown over the editor like a sheet of
    smoked glass; X, ESC or a click beside it closes it. */
-/* a TextEditor's scrolling viewport (its own child: works on every JUCE 8) */
-inline juce::Viewport *viewportOf(juce::Component &c)
-{
-    for (auto *ch : c.getChildren())
-        if (auto *v = dynamic_cast<juce::Viewport *>(ch)) return v;
-    return nullptr;
-}
 struct ManLine { char kind; const char *a, *b; };   /* 'H' chapter, 'S' sub-heading, 'P' paragraph, 'R' term + text */
 
 class ManualView : public juce::Component
@@ -285,7 +278,7 @@ public:
         auto c = card();
         float u = c.getWidth() / 60.0f;   /* everything scales with the window */
         text.setBounds(c.reduced(u * 1.6f).withTrimmedTop(u * 4.2f).toNearestInt());
-        fill(juce::jlimit(11.0f, 22.0f, u * 0.62f));
+        fill(juce::jlimit(13.0f, 24.0f, c.getHeight() / 36.0f));   /* ~17 px at the standard size: easy to read */
     }
     void paint(juce::Graphics &g) override
     {
@@ -299,7 +292,7 @@ public:
         g.setColour(juce::Colour(0xff00f6ff).withAlpha(0.45f)); g.drawRoundedRectangle(c.reduced(0.5f), rr, 1.2f);
         auto head = c.reduced(u * 1.6f).removeFromTop(u * 3.2f);
         g.setColour(juce::Colour(0xff00f6ff));
-        g.setFont(juce::Font(juce::FontOptions(juce::jlimit(15.0f, 32.0f, u * 1.1f), juce::Font::bold)));
+        g.setFont(juce::Font(juce::FontOptions(juce::jlimit(16.0f, 34.0f, c.getHeight() / 26.0f), juce::Font::bold)));
         g.drawText(title + "  -  MANUAL", head, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xff00f6ff).withAlpha(0.25f));
         g.fillRect(head.getX(), head.getBottom() + u * 0.3f, head.getWidth(), 1.0f);
@@ -323,7 +316,7 @@ private:
     juce::Rectangle<float> card() const
     {
         auto b = getLocalBounds().toFloat();
-        float w = juce::jmin(b.getWidth() * 0.86f, b.getHeight() * 1.5f), h = b.getHeight() * 0.88f;
+        float w = juce::jmin(b.getWidth() * 0.86f, b.getHeight() * 1.15f), h = b.getHeight() * 0.9f;
         return b.withSizeKeepingCentre(w, h);
     }
     juce::Rectangle<float> closeBox() const
@@ -335,8 +328,8 @@ private:
     {
         if (std::abs(fs - filled) < 0.5f) return;
         filled = fs;
-        auto *vp = viewportOf(text);
-        auto pos = vp ? vp->getViewPositionY() : 0;
+        auto *view = scroller();   /* (keeps the place read when the text is laid out again) */
+        auto pos = view ? view->getViewPositionY() : 0;
         text.clear();
         const juce::Colour hc(0xff00f6ff), tc(0xffd9e4e8), dc(0xffa9bcc4);
         auto put = [&](const juce::String &s, float size, bool bold, juce::Colour col) {
@@ -350,13 +343,21 @@ private:
             switch (l->kind) {
                 case 'H': put(juce::String(first ? "" : "\n") + a.toUpperCase() + "\n", fs * 1.35f, true, hc); break;
                 case 'S': put("\n" + a + "\n", fs * 1.1f, true, tc); break;
-                case 'R': put(a + "   ", fs, true, tc); put(b + "\n", fs, false, dc); break;
+                case 'R': put(a + "   ", fs, true, tc); put(b + "\n", fs, false, dc); put("\n", fs * 0.35f, false, dc); break;
                 default:  put(a + "\n", fs, false, dc); break;
             }
             first = false;
         }
         text.moveCaretToTop(false);
-        if (auto *vp = viewportOf(text)) vp->setViewPosition(0, pos);
+        if (view) view->setViewPosition(0, pos);
+    }
+    /* the TextEditor's own Viewport, found among its children: TextEditor::getViewport() is not in every JUCE
+       version these plugins build with */
+    juce::Viewport *scroller()
+    {
+        for (auto *ch : text.getChildren())
+            if (auto *vp = dynamic_cast<juce::Viewport *>(ch)) return vp;
+        return nullptr;
     }
     void close()
     {
@@ -374,14 +375,72 @@ private:
    Its place is the same in every plugin: right beside the PHONE button (placeBesidePhone), or - a plugin without
    PHONE - in the window's top right corner (placeCorner). onChange: called after a switch was flipped (a plugin with
    section zoom shows or hides its sections' tabs there). */
+/* ------------------------------------------------------------------------------------------------ the Ko-fi button --- */
+/* A small round button beside the "?" (HelpButton puts it there by itself): the coffee cup of the homepage in Ko-fi
+   amber, a click opens ko-fi.com/swtdr34mz. Same size and ring as the "?". */
+class KofiButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    static constexpr const char *url = "https://ko-fi.com/swtdr34mz";
+    KofiButton()
+    {
+        setTooltip("KO-FI\nEverything stays free. A coffee helps keep it going.");
+        setMouseCursor(juce::MouseCursor::PointingHandCursor);
+        setTitle("Ko-fi"); setDescription("Buy me a coffee on Ko-fi (opens the browser)");
+        setWantsKeyboardFocus(false);
+    }
+    void paint(juce::Graphics &g) override
+    {
+        const juce::Colour amber(0xffffb627);
+        auto r = getLocalBounds().toFloat().reduced(1.0f);
+        float d = juce::jmin(r.getWidth(), r.getHeight());
+        auto c = r.withSizeKeepingCentre(d, d);
+        if (over) { g.setColour(amber.withAlpha(0.22f)); g.fillEllipse(c.expanded(0.5f)); }
+        g.setColour(juce::Colour(0xff0b1012).withAlpha(over ? 1.0f : 0.85f)); g.fillEllipse(c.reduced(over ? 1.0f : 0.0f));
+        g.setColour(amber.withAlpha(over ? 1.0f : 0.8f)); g.drawEllipse(c.reduced(0.6f), 1.2f);
+        /* the homepage's cup (viewBox 16 x 14), centred, about half the button wide */
+        const float w = d * 0.52f, h = w * 14.0f / 16.0f;
+        auto box = c.withSizeKeepingCentre(w, h).translated(d * 0.02f, d * 0.02f);
+        auto tf = juce::AffineTransform::scale(w / 16.0f, h / 14.0f).translated(box.getX(), box.getY());
+        juce::Path cup;
+        cup.startNewSubPath(1, 3); cup.lineTo(12, 3); cup.lineTo(12, 8);
+        cup.quadraticTo(12, 12, 8, 12); cup.lineTo(5, 12); cup.quadraticTo(1, 12, 1, 8); cup.closeSubPath();
+        juce::Path handle;
+        handle.startNewSubPath(12, 4.5f); handle.lineTo(13.2f, 4.5f);
+        handle.quadraticTo(15.0f, 4.5f, 15.0f, 6.3f); handle.quadraticTo(15.0f, 8.1f, 13.2f, 8.1f); handle.lineTo(12, 8.1f);
+        juce::Path heart;
+        heart.startNewSubPath(6.5f, 9.6f); heart.lineTo(4.6f, 7.8f);
+        heart.quadraticTo(4.0f, 6.6f, 5.4f, 6.3f); heart.quadraticTo(6.2f, 6.2f, 6.5f, 6.9f);
+        heart.quadraticTo(6.8f, 6.2f, 7.6f, 6.3f); heart.quadraticTo(9.0f, 6.6f, 8.4f, 7.8f); heart.closeSubPath();
+        g.setColour(amber.withAlpha(over ? 1.0f : 0.9f));
+        g.fillPath(cup, tf);
+        g.strokePath(handle, juce::PathStrokeType(1.6f * w / 16.0f), tf);
+        g.setColour(juce::Colour(0xff0b1012));
+        g.fillPath(heart, tf);
+    }
+    void mouseEnter(const juce::MouseEvent &) override { over = true; repaint(); }
+    void mouseExit(const juce::MouseEvent &) override { over = false; repaint(); }
+    void mouseUp(const juce::MouseEvent &e) override
+    {
+        if (getLocalBounds().contains(e.getPosition()) && !e.mods.isPopupMenu()) juce::URL(url).launchInDefaultBrowser();
+    }
+private:
+    bool over = false;
+};
+
 class HelpButton : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     HelpButton &withZoom(bool has = true) { zoomItem = has; return *this; }   /* the plugin has section zoom */
+    /* the Ko-fi button's own place (centre, same fractions as place()) where beside the "?" would touch the panel;
+       side = -1: always left of the "?", +1: always right, 0: right if there is room */
+    HelpButton &kofiAt(float cx, float cy) { kofiCx = cx; kofiCy = cy; return *this; }
+    HelpButton &kofiSide(int side) { kofiDir = side; return *this; }
+    /* or relative to the "?": its centre moved by (dx, dy) diameters of the "?" (scales and skins along with it) */
+    HelpButton &kofiNear(float dx, float dy) { kofiDx = dx; kofiDy = dy; kofiRel = true; return *this; }
     /* the built-in manual (src/ManualText.h's kManual, mantext.py): "Manual" opens it in the plugin, offline */
     HelpButton &withManual(const ManLine *lines, juce::String name) { man = lines; manName = std::move(name); return *this; }
     std::function<void()> onChange;
-    std::function<void()> onCode;   /* (set: the menu has "Enter code...") */
     explicit HelpButton(juce::String manualSlug) : slug(std::move(manualSlug))
     {
         setTooltip("HELP\nThe manual, and tooltips on / off.");
@@ -396,6 +455,16 @@ public:
             float W = (float)p->getWidth(), H = (float)p->getHeight(), s = juce::jmax(16.0f, d * W);
             setBounds(juce::Rectangle<float>(s, s).withCentre({ cx * W, cy < 0.0f ? -cy * W : cy * H }).toNearestInt());
             toFront(false);
+            /* the Ko-fi button beside it: to the right if there is room, else to the left */
+            if (kofi.getParentComponent() != p) p->addAndMakeVisible(kofi);
+            const int gap = juce::jmax(4, (int)std::lround(s * 0.3f));
+            auto k = getBounds().translated(getWidth() + gap, 0);
+            if (kofiDir < 0 || (kofiDir == 0 && k.getRight() > p->getWidth() - 2)) k = getBounds().translated(-(getWidth() + gap), 0);
+            if (kofiRel) k = getBounds().translated((int)std::lround(kofiDx * s), (int)std::lround(kofiDy * s));
+            if (kofiCx >= 0.0f) k = getBounds().withCentre(juce::Point<float>(kofiCx * W, kofiCy < 0.0f ? -kofiCy * W : kofiCy * H).toInt());
+            kofi.setBounds(k);
+            kofi.setVisible(isVisible());
+            kofi.toFront(false);
         }
     }
     /* the standard place: right beside the PHONE button, as tall as it; phone: its bounds in the panel's own
@@ -426,20 +495,28 @@ public:
         if (man != nullptr) { m.addItem(4, "Manual"); m.addItem(1, "Manual online (with pictures)"); }
         else m.addItem(1, "Open the manual");
         m.addItem(2, "Tooltips", true, HelpSettings::tips());
+        m.addSeparator();
+        m.addItem(5, "Support me on Ko-fi");
         if (zoomItem) m.addItem(3, "Section zoom", true, HelpSettings::zoom());
-        if (onCode) { m.addSeparator(); m.addItem(5, "Enter code..."); }
         juce::String s = slug;
         juce::Component::SafePointer<HelpButton> self(this);
         m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [s, self](int r) {
             if (r == 1) juce::URL("https://swtdr34mz-afk.github.io/manuals/" + s + "/").launchInDefaultBrowser();
             if (r == 4 && self != nullptr) ManualView::show(*self, self->man, self->manName);
             if (r == 2) HelpSettings::setTips(!HelpSettings::tips());
+            if (r == 5) juce::URL(KofiButton::url).launchInDefaultBrowser();
             if (r == 3) HelpSettings::setZoom(!HelpSettings::zoom());
             if ((r == 2 || r == 3) && self != nullptr && self->onChange) self->onChange();
-            if (r == 5 && self != nullptr && self->onCode) self->onCode();
         });
     }
+    void visibilityChanged() override { kofi.setVisible(isVisible()); }
+    KofiButton &kofiButton() { return kofi; }
 private:
+    KofiButton kofi;
+    float kofiCx = -1.0f, kofiCy = 0.0f;
+    int kofiDir = 0;
+    float kofiDx = 0.0f, kofiDy = 0.0f;
+    bool kofiRel = false;
     juce::String slug, manName;
     const ManLine *man = nullptr;
     bool over = false, zoomItem = false;
@@ -575,11 +652,50 @@ public:
         if (hasUnit) *hasUnit = unit;
         return true;
     }
+    /* a note as typed or shown: "C3", "F#2", "Bb1", "A2 +12" (cents after it) - in semitones (C0 = 0); the same
+       reading on both sides, so the plugin's own octave numbering is kept */
+    static bool readNote(const juce::String &text, double &semis)
+    {
+        auto s = text.trim().toUpperCase();
+        if (s.isEmpty()) return false;
+        static const int base[7] = {9, 11, 0, 2, 4, 5, 7};   /* A B C D E F G */
+        auto c = s[0];
+        if (c < 'A' || c > 'G') return false;
+        int n = base[c - 'A'], i = 1;
+        if (i < s.length() && s[i] == '#') { n++; i++; }
+        else if (i < s.length() && s[i] == 'B' && i + 1 < s.length() && (s[i + 1] == '-' || (s[i + 1] >= '0' && s[i + 1] <= '9'))) { n--; i++; }
+        int j = i;
+        if (j < s.length() && s[j] == '-') j++;
+        if (j >= s.length() || s[j] < '0' || s[j] > '9') return false;
+        while (j < s.length() && s[j] >= '0' && s[j] <= '9') j++;
+        int oct = s.substring(i, j).getIntValue();
+        double cents = 0.0;
+        auto rest = s.substring(j).trim();
+        if (rest.isNotEmpty()) {
+            if (!(rest[0] == '+' || rest[0] == '-' || (rest[0] >= '0' && rest[0] <= '9'))) return false;
+            cents = rest.retainCharacters("+-0123456789.").getDoubleValue();
+        }
+        semis = oct * 12.0 + n + cents / 100.0;
+        return true;
+    }
     /* the parameter's 0..1 value for what was typed */
     static bool parse(juce::AudioProcessorParameter &p, const juce::String &typed, float &out)
     {
         auto t = typed.trim();
         if (t.isEmpty()) return false;
+        double wantNote, shownNote;
+        if (readNote(t, wantNote) && readNote(p.getText(0.5f, 64), shownNote)) {   /* a control shown as notes */
+            const int N = 7201;
+            double best = 1e300;
+            for (int k = 0; k < N; k++) {
+                float v = (float)k / (float)(N - 1);
+                double d;
+                if (!readNote(p.getText(v, 64), d)) continue;
+                double e = std::abs(d - wantNote);
+                if (e < best) { best = e; out = v; }
+            }
+            if (best < 1e299) return true;
+        }
         int steps = p.getNumSteps();
         if (steps >= 2 && steps <= 512) {
             bool numeric = false;
