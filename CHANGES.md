@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 0.1.12
 - FILTER: the resonance gives out towards the very top, as in the donor synths now - no piercing whistle with CUTOFF and RESONANCE all the way up. Below 10 kHz as before. <!-- no-announce -->
 
 ## 0.1.11
