@@ -510,8 +510,16 @@ int Engine::voicesSounding() const
 
 /* -------------------------------------------------------------- the filters --- */
 /* each donor's filter, one step at the oversampled rate fs. hz: the cutoff; res 0..1 */
+#ifndef MT_TOP_CUT
+#define MT_TOP_CUT 0.4f
+#endif
 float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, float res)
 {
+    {   /* the resonance gives out towards the very top, as the donors' filters do now: no piercing whistle with the
+         * cutoff and the resonance all the way up (from 10 kHz to 17.5 kHz; TREEGONE's ladder more, as there) */
+        float t = clampf((std::log2(maxf(hz, 1.0f)) - 13.29f) * (1.0f / 0.81f), 0.0f, 1.0f);
+        res *= 1.0f - (src == S_TG ? 0.7f : 0.4f) * t * (2.0f - t);
+    }
     const float drive = v.drvNow;
     if (src != v.fsrc || type != v.ftype) {          /* (another filter in the slot: it starts empty) */
         std::fill(std::begin(v.s), std::end(v.s), 0.0f);
@@ -1244,7 +1252,7 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
             const float oHp = ftype == 1 ? oct + sp : oct - 3.0f + sp;
             const float hz1 = minf(20.0f * fexp2(clampf(oHp, -1.0f, 10.6f)), 0.42f * fs2);
             const float g1 = std::tan(3.14159265f * hz1 / fs2), g2 = std::tan(3.14159265f * hz / fs2);
-            const float G1 = g1 / (1.0f + g1), G2 = g2 / (1.0f + g2), k = 5.4f * std::pow(res, 1.7f);
+            const float G1 = g1 / (1.0f + g1), G2 = g2 / (1.0f + g2), k = 5.4f * std::pow(res, 1.7f) * (1.0f - MT_TOP_CUT * std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f)) * (2.0f - std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f))));   /* (no whistle at the top) */
             const float in[2] = {u0 * 0.8f, u1 * 0.8f};
             float l[2], r[2];
             for (int q = 0; q < 2; q++) {
@@ -1263,7 +1271,7 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
             /* ARIA's two ladders: STEREO (1 left, 2 right), STEREO HP/LP (1 a high-pass), SERIAL, PARALLEL */
             float hz2 = minf(20.0f * fexp2(clampf(oct + arOff, -1.0f, 10.6f)), 0.42f * fs2);
             float g1 = 1.0f - std::exp(-TWO_PI * hz / fs2), g2 = 1.0f - std::exp(-TWO_PI * hz2 / fs2);
-            float k = res * 1.1f, xi = 0.7f;
+            float k = res * 1.1f * (1.0f - 0.5f * std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f)) * (2.0f - std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f)))), xi = 0.7f;   /* (no whistle at the top: CRUISE #59) */
             float o1[2], o2[2];
             const float in[2] = {u0, u1};
             for (int q = 0; q < 2; q++) {

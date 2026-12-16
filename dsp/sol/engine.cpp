@@ -479,7 +479,7 @@ void Impl::controls()
         for (int s = 0; s < 2; s++) {
             float hz = clampf(map::filterHz(sm[fb[s]]) * fexp2(oct[s]), 16.0f, sr * 0.42f);
             fgTarget[s] = std::tan(PI * hz / sr);
-            fk[s] = 2.0f - 1.97f * sm[fb[s] + 1];
+            fk[s] = 2.0f - 1.97f * sm[fb[s] + 1] * (1.0f - 0.4f * std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f)) * (2.0f - std::min(1.0f, std::max(0.0f, (std::log2(std::max(hz, 1.0f)) - 13.29f) / 0.81f))));   /* (no whistle at the top: SOLARIUM-23A #73) */
         }
     }
     fxX = clampf(sm[FX_X] + bus[D_FXX], 0.0f, 1.0f);

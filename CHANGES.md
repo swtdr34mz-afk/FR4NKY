@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- FILTER: the resonance gives out towards the very top, as in the donor synths now - no piercing whistle with CUTOFF and RESONANCE all the way up. Below 10 kHz as before. <!-- no-announce -->
 
 ## 0.1.11
 - New: a small Ko-fi button beside the ? (and "Support me on Ko-fi" in its menu). <!-- no-announce -->
