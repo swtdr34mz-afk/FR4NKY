@@ -16,6 +16,7 @@
 */
 #pragma once
 #include <atomic>
+#include "SwtdGesture.h"
 #include <cmath>
 #include <cstdlib>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -732,9 +733,9 @@ private:
     {
         float v;
         if (param != nullptr && parse(*param, box.getText(), v)) {
-            param->beginChangeGesture();
+            swtd::gestureBegin(param);
             param->setValueNotifyingHost(v);
-            param->endChangeGesture();
+            swtd::gestureEnd(param);
             close();
         } else
             box.selectAll();                                  /* (not understood: try again) */

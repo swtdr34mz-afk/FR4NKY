@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginEditor.h"
+#include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include "Loot.h"
 #include "WindowSize.h"
@@ -491,7 +492,7 @@ public:
             return;
         startY = e.position.y;
         startV = param()->getValue();
-        param()->beginChangeGesture();
+        swtd::gestureBegin(param());
         pn.touch(def.param, getBounds());
     }
     void mouseDrag(const MouseEvent &e) override
@@ -513,24 +514,23 @@ public:
             right = false;
             return;
         }
-        param()->endChangeGesture();
+        swtd::gestureEnd(param());
     }
     void mouseDoubleClick(const MouseEvent &e) override
     {
         if (e.mods.isPopupMenu())
             return;
-        param()->beginChangeGesture();
+        swtd::gestureBegin(param());
         param()->setValueNotifyingHost(param()->getDefaultValue());
-        param()->endChangeGesture();
+        swtd::gestureEnd(param());
     }
     void mouseWheelMove(const MouseEvent &, const MouseWheelDetails &w) override
     {
         if (w.deltaY == 0.0f)
             return;
-        float step = dynamic_cast<AudioParameterInt *>(param()) ? param()->convertTo0to1(param()->convertFrom0to1(param()->getValue()) + (w.deltaY > 0 ? 1.0f : -1.0f)) - param()->getValue() : (w.deltaY > 0 ? 0.01f : -0.01f);
-        param()->beginChangeGesture();
+        float step = dynamic_cast<AudioParameterInt *>(param()) ? param()->convertTo0to1(param()->convertFrom0to1(param()->getValue()) + ((float) swtd::wheelSteps(this, w))) - param()->getValue() : (w.deltaY > 0 ? 0.01f : -0.01f);
         param()->setValueNotifyingHost(jlimit(0.0f, 1.0f, param()->getValue() + step));
-        param()->endChangeGesture();
+        swtd::gestureTouch(this, param());
         pn.touch(def.param, getBounds());
     }
 
@@ -769,7 +769,7 @@ public:
             hi = filterTypeCount(fltSrc((int)pn.proc.value(FLT_SRC))) - 1;
         if (def.param == DR_PROG)
             hi = droneProgCount((int)pn.proc.value(DR_SRC)) - 1;
-        int v = jlimit((int)i.lo, hi, (int)pn.proc.value(def.param) + (w.deltaY > 0 ? 1 : w.deltaY < 0 ? -1 : 0));
+        int v = jlimit((int)i.lo, hi, (int)pn.proc.value(def.param) + (swtd::wheelSteps(this, w)));
         pn.proc.setValue(def.param, (float)v);
     }
     Panel &pn;
