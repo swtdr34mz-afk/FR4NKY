@@ -1,6 +1,13 @@
 # Changes
 
 ## Unreleased
+- Parts brought up to date with their synths' latest sound:
+- F1VE filter: re-voiced against a real Take 5 – bass holds with resonance, full resonance sings, DRIVE warms instead of choking, anti-aliased drive.
+- KONSEQUENT 73 filter: the new zero-delay ladder tuned against a Sub 37 – resonance in tune at every cutoff, MULTIDRIVE anti-aliased.
+- PROBLEM 6 filter: resonance as measured on a Prophet-6 – a full sine at the top, no sub-bass swell with the cutoff closed, the mixer a touch hot.
+- PIPAPO OVERDRIVE and DURST drive: louder evenly and anti-aliased.
+- RESONANCE glides now (no stepping when automated or turned fast).
+- F1VE effects: switching the effect type while it is off no longer gets stuck on the old one.
 
 ## 1.0
 - Version 1.0: version numbers are now the same scheme across all plugins. <!-- no-announce -->

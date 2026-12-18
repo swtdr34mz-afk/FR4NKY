@@ -78,6 +78,7 @@ private:
         float s2[4] = {}, ty2[4] = {}, ffb2 = 0.0f;   /* (ARIA's second ladder) */
         hy::Svf a, b;
         tg::HalfBand hb, hb2;
+        float adu = 0.0f;                                /* (the anti-aliased drive stages' last input) */
         float emph = 0.0f, deemph = 0.0f;               /* (PIPAPO's POST DRIVE) */
         float l2ph = 0.0f, l2sh = 0.0f;                 /* (F1VE's LFO 2) */
         int slot = 0;
@@ -91,6 +92,7 @@ private:
         float pvel = 0.0f, pdet = 0.0f, ppan = 0.0f, pug = 1.0f;
         float cutPrev = 0.0f;
         bool cutOk = false;
+        float resA = -1.0f, resB = 0.0f;   /* RESONANCE eased in two stages (12 ms each: no stairs, as the donors' knobs now) */
         float drvPrev = -1.0f, drvNow = 0.0f;   /* DRIVE as this voice hears it: ramped over each chunk (no zipper) */
         int fsrc = -1, ftype = -1;
     };

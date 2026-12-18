@@ -114,6 +114,34 @@ int main()
 {
     auto t0 = std::chrono::steady_clock::now();
     Engine e;
+    if (std::getenv("FR4NKY_LVL")) {   /* each filter donor's level: cutoff x resonance x drive (a saw chord) */
+        for (int fsrc = 0; fsrc < 10; fsrc++)
+            for (float res : {0.0f, 0.5f, 0.9f})
+                for (float drv : {0.0f, 0.7f}) {
+                    Engine x;
+                    for (int p = 0; p < NP; p++)
+                        x.setParam(p, preset(0).v[p]);
+                    x.setParam(FLT_SRC, (float)fsrc);
+                    x.setParam(F_TYPE, 0.0f);
+                    x.setParam(F_CUT, 0.55f);
+                    x.setParam(F_RES, res);
+                    x.setParam(F_DRIVE, drv);
+                    x.prepare(48000.0, 512);
+                    for (int n : {48, 55, 60})
+                        x.noteOn(n, 0.8f);
+                    std::vector<float> L(512), R(512);
+                    double s = 0;
+                    long c = 0;
+                    for (int b = 0; b < 60; b++) {
+                        x.render(L.data(), R.data(), 512);
+                        if (b > 20)
+                            for (float y : L)
+                                s += (double)y * y, c++;
+                    }
+                    std::printf("LVL src %d res %.1f drv %.1f %.1f dB\n", fsrc, res, drv, 10 * std::log10(s / c + 1e-20));
+                }
+        return 0;
+    }
     if (std::getenv("FR4NKY_ZIP")) {
         const char *fl = std::getenv("FR4NKY_ZIPFLT");
         for (int k = 0; k < NP; k++)
