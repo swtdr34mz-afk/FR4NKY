@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (FR4NKY) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "Loot.h"
 #include "PluginEditor.h"
 
@@ -186,9 +187,9 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
 void Fr4nkyProcessor::setValue(int p, float plain)
 {
     if (auto *pr = param(p)) {
-        pr->beginChangeGesture();
+        swtd::gestureBegin(pr);
         pr->setValueNotifyingHost(pr->convertTo0to1(plain));
-        pr->endChangeGesture();
+        swtd::gestureEnd(pr);
     }
 }
 
