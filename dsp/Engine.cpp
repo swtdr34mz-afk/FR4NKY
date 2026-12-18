@@ -508,6 +508,22 @@ int Engine::voicesSounding() const
     return n;
 }
 
+/* KONSEQUENT 73's tanh (Pade 7/6, exactly +-1 from |x| = 4.97) and its antiderivative (for MULTIDRIVE's ADAA) */
+static inline float k37Tanh(float x)
+{
+    if (x > 4.97f)
+        return 1.0f;
+    if (x < -4.97f)
+        return -1.0f;
+    float x2 = x * x;
+    return x * (135135.0f + x2 * (17325.0f + x2 * (378.0f + x2))) / (135135.0f + x2 * (62370.0f + x2 * (3150.0f + x2 * 28.0f)));
+}
+static inline float k37LogCosh(float x)
+{
+    float a = std::fabs(x);
+    return a + std::log1p(std::exp(-2.0f * a)) - 0.69314718f;
+}
+
 /* -------------------------------------------------------------- the filters --- */
 /* each donor's filter, one step at the oversampled rate fs. hz: the cutoff; res 0..1 */
 #ifndef MT_TOP_CUT
@@ -527,7 +543,7 @@ float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, f
         std::fill(std::begin(v.s2), std::end(v.s2), 0.0f);
         std::fill(std::begin(v.ty2), std::end(v.ty2), 0.0f);
         v.ffb = v.ffb2 = 0.0f;
-        v.emph = v.deemph = 0.0f;
+        v.emph = v.deemph = v.adu = 0.0f;
         v.a.clear();
         v.b.clear();
         v.fsrc = src;
@@ -543,7 +559,19 @@ float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, f
         /* PROBLEM 6's low-pass: four OTA one-poles in a zero-delay loop, the input through its cubic */
         float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
         float G = g / (1.0f + g), G2 = G * G, G4 = G2 * G2, oG = 1.0f - G;
-        float k = res * 4.05f;
+        /* (the resonance as PROBLEM 6 measured it on a Prophet-6: a full, steady sine at the top of RESONANCE, no
+         * sub-sonic swell with the cutoff at its bottom; the mixer driven a little hot into it) */
+        float k = 4.25f * res * (0.6f + 0.4f * res);
+        {
+            float t = clampf((res - 0.85f) * (1.0f / 0.15f), 0.0f, 1.0f);
+            k += 1.2f * t * t;
+            t = clampf((std::log2(maxf(hz, 1.0f)) - 4.64f) * (1.0f / 1.26f), 0.0f, 1.0f);
+            k *= 0.55f + 0.45f * t * (2.0f - t);
+        }
+        {
+            float hot = x * 1.12f;
+            x = 1.5f * softT((hot + 0.05f * hot * hot) * (1.0f / 1.5f));
+        }
         float S = G * G2 * oG * v.s[0] + G2 * oG * v.s[1] + G * oG * v.s[2] + oG * v.s[3];
         float y4 = (G4 * x + S) / (1.0f + k * G4);
         float drv = 1.0f + 3.0f * drive;
@@ -600,7 +628,8 @@ float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, f
          * level: the resonance rounds off), low, band or high pass */
         if (drive > 0.0005f) {
             float dg = 1.0f + 9.0f * drive, db = 0.12f * drive, doff = pk::softT(db);
-            x = (pk::softT(x * dg * 0.5f + db) - doff) * 2.0f / std::sqrt(dg);
+            float dc = 2.0f / (1.0f + 2.0f * drive - 1.2f * drive * drive);   /* (louder evenly as it drives, as PIPAPO's) */
+            x = (pk::softTAD(x * dg * 0.5f + db, v.adu) - doff) * dc;   /* (ADAA: driven hard, little aliasing) */
         }
         const int shape = type / 2;                  /* 0 LP, 1 BP, 2 HP */
         const bool f24 = (type & 1) != 0;
@@ -633,60 +662,67 @@ float Engine::filter(Voice &v, int src, int type, float x, float hz, float fs, f
     }
     case S_F5: {
         /* F1VE's: the Prophet-5 Rev 4's 4-pole (four saturating OTA stages, the resonance from the last averaged over
-         * two samples), DRIVE its own stage before it (an asymmetric soft clip whose ceiling comes down as it turns) */
+         * two samples), DRIVE its own stage before it (an asymmetric soft clip whose ceiling comes down as it turns,
+         * anti-aliased); resonance, drive and level as F1VE matched them to a Take 5's DEEP SCAN */
         float g = 1.0f - fexp2(-TWO_PI / fs * hz * 1.4427f * 1.06f);
         const float drvC = drive;
-        float k = res * 1.24f * (1.0f + 0.28f * drvC);
-        float dg = 1.0f + 7.0f * drvC * std::sqrt(drvC);
+        float k = minf(2.1f * std::pow(res, 2.27f), 0.72f) * (1.0f + 0.6f * g) * (hz / (hz + 150.0f));
+        float dg = 1.0f + drvC * std::sqrt(drvC);
         const float dA = 2.0f - 1.38f * std::sqrt(drvC * std::sqrt(drvC)), dB = 0.6f * dA * drvC, dB0 = dA * softT(dB / dA);
-        float pre = dA * softT((x * dg * 1.35f + dB) / dA) - dB0;
+        const float dLev = (1.0f + 0.06f * drvC) * std::pow(2.0f / dA, 0.114f);
+        const float xLev = std::pow(10.0f, (4.0f * (1.0f - std::exp(-drvC / 0.06f)) - 1.5f * drvC
+                                            + 1.2f * (1.0f - std::exp(-res / 0.1f))) / 20.0f);
+        float pre = (dA * tg::softTAD((x * dg * 0.7f + dB) / dA, v.adu) - dB0) * 0.2f;
         float fb = 0.5f * (v.s[3] + v.ffb);
         v.ffb = v.s[3];
-        float u = tg::sat(pre - 4.0f * k * fb + 0.06f) - 0.0597f;
+        float u = tg::sat(pre * (1.0f + 4.0f * k) - 4.0f * k * fb + 0.06f) - 0.0597f;
         v.s[0] += g * tg::ota(u - v.s[0]);
         v.s[1] += g * tg::ota(v.s[0] - v.s[1]);
         v.s[2] += g * tg::ota(v.s[1] - v.s[2]);
         v.s[3] += g * tg::ota(v.s[2] - v.s[3]);
-        return v.s[3] * (1.0f + 0.3f * k) * (1.0f / 1.25f) * (1.0f + 0.75f * drvC) * 0.8f;
+        /* (0.42 and the resonance term: its level beside the other donors, old patches not jumping up) */
+        return v.s[3] * (1.0f / 0.2f) * (3.5f / 1.25f) * dLev * xLev * 0.42f / (1.0f + 1.3f * k);
     }
     case S_K37: {
-        /* KONSEQUENT 73's ladder: four saturating stages, the feedback from the fourth, the output from the stage
-         * the slope picks; then MULTIDRIVE (an OTA, then a FET) */
-        auto th = [](float z) { return softT(z); };
-        float g = 1.0f - std::exp(-TWO_PI * hz / fs);
-        float kres = res;
-        float fb = 0.5f * (v.s[3] + v.ffb);
-        v.ffb = v.s[3];
-        float xin = x * 0.45f;
-        float u = th(xin * (1.0f + 1.2f * kres) - 4.0f * kres * (fb - 0.22f * xin));
-        v.s[0] += g * (u - v.ty[0]);
-        v.ty[0] = th(v.s[0]);
-        v.s[1] += g * (v.ty[0] - v.ty[1]);
-        v.ty[1] = th(v.s[1]);
-        v.s[2] += g * (v.ty[1] - v.ty[2]);
-        v.ty[2] = th(v.s[2]);
-        v.s[3] += g * (v.ty[2] - v.ty[3]);
-        v.ty[3] = th(v.s[3]);
-        float y = v.s[type] * (1.0f + 0.55f * kres) * (type == 0 ? 0.85f : 1.0f) * 2.2f;
-        if (drive > 0.0005f) {
-            float gd = 1.0f + drive * drive * 12.0f;
-            float ota = th(y * gd + 0.2f * drive) - th(0.2f * drive);
-            float fet = ota;
-            if (drive > 0.45f) {
-                float h = (drive - 0.45f) / 0.55f;
-                float z = ota * (1.0f + h * 6.0f);
-                float hard = z / std::pow(1.0f + std::pow(std::fabs(z), 4.0f), 0.25f);
-                fet = ota + (hard - ota) * h;
-            }
-            y = fet * std::pow(0.6f / th(0.6f * gd), 1.4f);
+        /* KONSEQUENT 73's ladder, as rebuilt against a Sub 37 DEEP SCAN: four zero-delay one-pole stages (the feedback
+         * solved in the same sample: no detuning, the resonance in tune), the saturation at its input as in the
+         * transistor ladder, the loop gain following the cutoff; then MULTIDRIVE (OTA, then FET) anti-aliased */
+        float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
+        float kq = 4.6f * std::pow(res, 0.8f) * (1.0f + 0.04f * res);
+        {
+            float lo = std::log2(maxf(hz, 20.0f) / 20.0f);
+            kq *= lo < 7.5f ? 0.8f + 0.4f * lo / 7.5f : 1.2f - 0.3f * minf(1.0f, (lo - 7.5f) / 1.9f);
         }
+        float pre = fexp2(drive * 0.5f), gd = 1.0f + drive * drive * 3.0f;
+        float G = g / (1.0f + g), ia = 1.0f / (1.0f + g), G2 = G * G, G4 = G2 * G2;
+        float xin = x * 0.30f * pre;
+        float Sg = G2 * G * ia * v.s[0] + G2 * ia * v.s[1] + G * ia * v.s[2] + ia * v.s[3];
+        float y4 = (G4 * xin + Sg) / (1.0f + kq * G4);
+        float u = k37Tanh(xin - kq * y4), st[4];
+        for (int j = 0; j < 4; j++) {
+            float vv = (u - v.s[j]) * G, y = vv + v.s[j];
+            v.s[j] = y + vv;
+            st[j] = y;
+            u = j == 0 ? k37Tanh(y * 1.15f) / 1.15f : y;
+        }
+        float y = st[type & 3] * 2.02f * 1.68f * (type == 0 ? 0.85f : 1.0f);   /* (1.68: its level beside the other donors) */
+        if (drive > 0.0005f) {
+            float post = fexp2(drive * (-18.16f + drive * (9.49f + drive * 3.75f)) * 0.16610f)
+                       * fexp2(drive * (30.10f + drive * (-45.08f + drive * 22.56f)) * 0.0831f);   /* (half its rise: y comes in hotter here) */
+            float h = drive > 0.45f ? (drive - 0.45f) / 0.55f : 0.0f;
+            float uu = y * gd * (1.0f + 1.2f * h) + 0.35f * drive, du = uu - v.adu;
+            float yy = std::fabs(du) > 1e-3f ? (k37LogCosh(uu) - k37LogCosh(v.adu)) / du : k37Tanh(0.5f * (uu + v.adu));
+            v.adu = uu;
+            y = (yy - k37Tanh(0.35f * drive)) * post;
+        } else
+            v.adu = 0.0f;
         return y;
     }
     case S_DU: {
         /* DURST's filter 1 (its types up to the 8-pole) */
         float g = tg::tanW(minf(PI_F * hz / fs, 1.2f));
         if (drive > 0.0f)
-            x = hy::softT(x * (1.0f + 9.0f * drive));
+            x = hy::softTAD(x * (1.0f + 9.0f * drive), v.adu);   /* (ADAA, as DURST: driven hard, little aliasing) */
         float y;
         switch (type) {
         case 0:
@@ -939,10 +975,15 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
     if (v.drvPrev < 0.0f)
         v.drvPrev = v.drvNow = P[F_DRIVE];
     const float drvT = P[F_DRIVE], drvK = 1.0f - std::exp(-1.0f / (0.008f * sr));   /* (8 ms: a knob, not a step) */
+    if (v.resA < 0.0f)
+        v.resA = v.resB = resBase;
+    const float resK = 1.0f - std::exp(-1.0f / (0.012f * sr));
 
     for (int s = 0; s < n; s++) {
         cutC += cutStep;
         v.drvNow += (drvT - v.drvNow) * drvK;
+        v.resA += (resBase - v.resA) * resK;
+        v.resB += (v.resA - v.resB) * resK;
         /* the envelopes (analogue: the attack aims past the top) */
         if (v.fst == 1) {
             v.fe += (1.3f - v.fe) * fA;
@@ -1241,7 +1282,7 @@ void Engine::voiceRender(Voice &v, float *L, float *R, int n, const float *lfo)
         /* the filter, at twice the rate */
         float oct = cutC + envAmt * v.fe + lfoF * lf + pfC * pmNow + dCut;
         float hz = minf(20.0f * fexp2(clampf(oct, -1.0f, 10.6f)), 0.42f * fs2);
-        float res = clampf(resBase + dRes, 0.0f, 1.0f);
+        float res = clampf(v.resB + dRes, 0.0f, 1.0f);
         float yl, yr;
         float u0, u1;
         v.hb.up(x, u0, u1);
