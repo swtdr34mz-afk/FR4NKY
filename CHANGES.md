@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+
+## 1.1
 - Parts brought up to date with their synths' latest sound:
 - F1VE filter: re-voiced against a real Take 5 – bass holds with resonance, full resonance sings, DRIVE warms instead of choking, anti-aliased drive.
 - KONSEQUENT 73 filter: the new zero-delay ladder tuned against a Sub 37 – resonance in tune at every cutoff, MULTIDRIVE anti-aliased.
