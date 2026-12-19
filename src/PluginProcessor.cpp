@@ -87,6 +87,7 @@ bool Fr4nkyProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
 void Fr4nkyProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     engine.prepare(sampleRate, juce::jmax(samplesPerBlock, 512));
+    community.prepare(sampleRate);
     recRate = sampleRate;
     recL.assign((size_t)(sampleRate * SHARE_SECONDS) + 1, 0.0f);
     recR.assign(recL.size(), 0.0f);
@@ -105,12 +106,13 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
             engine.stage2.tempo(pos->getBpm().orFallback(120.0), pos->getPpqPosition().orFallback(0.0), playing);
         }
     const int n = buffer.getNumSamples();
+    community.process(buffer, midi);   /* (COMMUNITY: a preset on trial plays its phrase) */
     /* asleep when nothing has sounded for a few seconds: no work at all until a note, a knob or the transport moves */
     double sig = 0.0;
     for (int p = 0; p < NP; p++)
         sig += (double)raw[(size_t)p]->load() * (double)(p + 1);
     const bool platesHeld = engine.stage2.platesDown.load() != 0;   /* (the touch plates played with the mouse: no MIDI, so they wake it themselves) */
-    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying || platesHeld) {
+    if (!midi.isEmpty() || sig != lastSig || playing != wasPlaying || platesHeld || community.playing()) {
         asleep = false;
         quietSamples = 0;
     }
@@ -162,6 +164,7 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
         }
     }
     renderTo(n);
+    community.mixDemo(buffer);   /* (COMMUNITY: another synth's demo clip) */
     voicesOn = engine.voicesSounding();
     lfoNow = engine.lfoShown();
     compGr = engine.compReduction();
@@ -215,7 +218,7 @@ juce::File Fr4nkyProcessor::userPresetDir() const
 
 juce::Array<juce::File> Fr4nkyProcessor::userPresets() const
 {
-    auto a = userPresetDir().findChildFiles(juce::File::findFiles, false, "*.fr4nky");
+    auto a = userPresetDir().findChildFiles(juce::File::findFiles, true, "*.fr4nky");   /* (Community/ too) */
     a.sort();
     return a;
 }
@@ -236,6 +239,42 @@ bool Fr4nkyProcessor::loadUser(const juce::File &f)
     return true;
 }
 
+/* COMMUNITY: a preset from the bank on trial (only its knob values), the sound from before kept to go back to */
+bool Fr4nkyProcessor::audition(const juce::String &text, const juce::String &name)
+{
+    auto xml = juce::XmlDocument::parse(text);
+    if (xml == nullptr || !xml->hasTagName(apvts.state.getType()))
+        return false;
+    if (!trial.isValid()) {
+        trial = apvts.copyState();
+        trialName = presetName;
+    }
+    auto st = juce::ValueTree::fromXml(*xml);
+    for (int p = 0; p < NP; p++) {
+        auto child = st.getChildWithProperty("id", info(p).id);
+        setValue(p, child.isValid() ? (float)child.getProperty("value") : info(p).def);
+    }
+    presetName = name;
+    ++presetSerial;
+    return true;
+}
+
+void Fr4nkyProcessor::endTrial(bool keep)
+{
+    if (!trial.isValid())
+        return;
+    if (!keep) {
+        for (int p = 0; p < NP; p++) {
+            auto child = trial.getChildWithProperty("id", info(p).id);
+            if (child.isValid())
+                setValue(p, (float)child.getProperty("value"));
+        }
+        presetName = trialName;
+    }
+    trial = {};
+    ++presetSerial;
+}
+
 bool Fr4nkyProcessor::saveUser(const juce::String &name)
 {
     auto clean = juce::File::createLegalFileName(name.trim());
@@ -254,7 +293,7 @@ bool Fr4nkyProcessor::saveUser(const juce::String &name)
     return true;
 }
 
-bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &why)
+bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &why, const juce::String &category)
 {
     const int size = (int)recL.size();
     if (size == 0) {
@@ -297,6 +336,8 @@ bool Fr4nkyProcessor::share(juce::File &wav, juce::File &patch, juce::String &wh
     }
     patch = dir.getChildFile(name + ".fr4nky");
     auto xml = apvts.copyState().createXml();
+    if (xml != nullptr && category.isNotEmpty())
+        xml->setAttribute("swtdCategory", category);   /* (the COMMUNITY browser's category) */
     if (xml == nullptr || !xml->writeTo(patch)) {
         why = "Couldn't write the patch.";
         return false;

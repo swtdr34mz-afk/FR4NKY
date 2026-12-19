@@ -6,6 +6,7 @@
 #pragma once
 #include "Engine.h"
 #include "SwtdMidiLearn.h"
+#include "SwtdCommunity.h"
 #include "Presets.h"
 #include <atomic>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -63,7 +64,11 @@ public:
     bool saveUser(const juce::String &name);
     /* SHARE: the patch and the last 10 seconds of what it played, as two files in a folder of their own (for the
        Discord forum #presets); false and why, when there is nothing to share */
-    bool share(juce::File &wav, juce::File &patch, juce::String &why);
+    bool share(juce::File &wav, juce::File &patch, juce::String &why, const juce::String &category = {});
+    /* COMMUNITY (SwtdCommunity.h): a preset from the bank on trial, then back to the sound before (or kept) */
+    swtd::community::Preview community;
+    bool audition(const juce::String &xml, const juce::String &name);
+    void endTrial(bool keep);
     static constexpr double SHARE_SECONDS = 10.0;
     void stepPreset(int d);                           /* the arrows: through the factory's, then the user's */
 
@@ -87,5 +92,7 @@ private:
     std::vector<std::atomic<float> *> raw;
     int currentProgram = 0;
     int userIndex = -1;
+    juce::ValueTree trial;                            /* (the sound before a COMMUNITY trial) */
+    juce::String trialName;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Fr4nkyProcessor)
 };
