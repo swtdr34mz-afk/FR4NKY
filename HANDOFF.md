@@ -64,3 +64,8 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Tom macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
 - Release-Ablauf: Windows-Build final, hold weg + Label mac, Mac gruen, mergen -> Auto-Release; Homepage-Karte (neu, Synths, 200-255 Zeichen, eigene Idee ohne "in the spirit of"), Manual-Knopf auf der Karte, gen_index.py fuer manuals/ (fr4nky schon in ORDER), Discord-Post (nur Neuheiten, kein Name).
 - Offene Ideen: Welcome-Card + 3 SIGNATURE-Presets nach dem Preset-Konzept (noch nicht gemacht: aktuell Init + 10 alte Presets).
+
+## COMMUNITY browser (19.12.2026, beta)
+- `src/SwtdCommunity.h` (copy of swtd-common): window over the editor (Fr4nkyEditor::openCommunity, PresetBar COMMUNITY box), Preview in the processor (phrase notes in processBlock, demo clips mixed at the end), trial = Fr4nkyProcessor::audition/endTrial.
+- Banks: homepage tools/community_presets.py (nightly, signed), schema presets/community/synths/FR4NKY.json. Shot: FR4NKY_COMMUNITY=1 Fr4nkyShot (banks from ~/.config/swtdr34mz/Community).
+- Next: feedback from the beta, then the other synths (swtd-common rollout).

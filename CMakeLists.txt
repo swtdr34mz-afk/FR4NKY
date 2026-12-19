@@ -106,7 +106,7 @@ if(FR4NKY_SNAPSHOT)
     juce_add_console_app(Fr4nkyShot PRODUCT_NAME "Fr4nkyShot")
     target_sources(Fr4nkyShot PRIVATE tools/snapshot.cpp ${FR4NKY_SOURCES})
     target_include_directories(Fr4nkyShot PRIVATE dsp src)
-    target_compile_definitions(Fr4nkyShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_ALSA=0 JUCE_JACK=0
+    target_compile_definitions(Fr4nkyShot PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1 JUCE_ALSA=0 JUCE_JACK=0
         JucePlugin_Build_Standalone=0)
     target_link_libraries(Fr4nkyShot PRIVATE Fr4nkyData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()

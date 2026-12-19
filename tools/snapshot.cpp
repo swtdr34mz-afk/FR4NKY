@@ -90,6 +90,11 @@ int main(int argc, char **argv)
                 pn->timerCallbackForShot();
             }
     }
+    if (std::getenv("FR4NKY_COMMUNITY")) {   /* the COMMUNITY window (the banks kept from last time, offline) */
+        if (auto *fe = dynamic_cast<Fr4nkyEditor *>(ed.get()))
+            fe->openCommunity();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(3000);
+    }
     if (std::getenv("FR4NKY_TIPS")) {   /* every control's tooltip: the manual's line, or what is missing */
         swtd::Tips *tp = nullptr;
         for (auto *c : ed->getChildren())
