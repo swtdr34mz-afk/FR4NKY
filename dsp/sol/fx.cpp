@@ -14,6 +14,7 @@
  * Every time is in seconds and every frequency in Hz, so a program sounds the same at any sample rate. */
 #include "fx.h"
 #include "solaris.h"
+#include "../swtd_delay.h"
 
 namespace sol
 {
@@ -191,8 +192,8 @@ void EffectSlot::run(const float *in, float *wet, int n, float x, float y, float
         reverbSet(1.0f, 2.5f, 6000.0f, 0.2f);
         float t = (0.04f + 1.46f * y * y) * sr, f = 1.05f * x, a = onePoleCoef(5000.0f, sr);
         for (int i = 0; i < n; i++) {
-            dlTime += 0.0005f * (t - dlTime);
-            float e = dl.read(dlTime);
+            const float dGain = swtd_dl_move(&dlTime, &dlDip, t, 0.0005f, 1.0f, sr);   /* (a jump dips and is there) */
+            float e = dl.read(dlTime) * dGain;
             tone1 += a * (e - tone1);
             dl.push(in[i] + ftanh(tone1 * f));
             float r = reverb(e, false);
@@ -223,8 +224,8 @@ void EffectSlot::run(const float *in, float *wet, int n, float x, float y, float
         float semis = std::round((z - 0.5f) * 24.0f), ratio = fexp2(semis / 12.0f);
         const float win = 0.06f * sr;
         for (int i = 0; i < n; i++) {
-            dlTime += 0.0005f * (t - dlTime);
-            float e = dl.read(dlTime);
+            const float dGain = swtd_dl_move(&dlTime, &dlDip, t, 0.0005f, 1.0f, sr);   /* (a jump dips and is there) */
+            float e = dl.read(dlTime) * dGain;
             ps.push(e);
             float s = pitchShift(psPh, ratio, win);
             dl.push(in[i] + ftanh(s * f));
@@ -406,8 +407,8 @@ void EffectSlot::run(const float *in, float *wet, int n, float x, float y, float
     case 17: {                           /* SPACEDLY: echoes smeared by allpasses in the loop */
         float t = (0.08f + 1.3f * y * y) * sr, f = 0.97f * x, g = 0.75f * z, a = onePoleCoef(6000.0f, sr);
         for (int i = 0; i < n; i++) {
-            dlTime += 0.0005f * (t - dlTime);
-            float e = dl.read(dlTime);
+            const float dGain = swtd_dl_move(&dlTime, &dlDip, t, 0.0005f, 1.0f, sr);   /* (a jump dips and is there) */
+            float e = dl.read(dlTime) * dGain;
             for (auto &ad : diff)
                 e = ad.run(e, g);
             tone1 += a * (e - tone1);
