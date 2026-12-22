@@ -4,8 +4,9 @@
  * SwtdMidiLearn.h - the plugin's own MIDI learn, for every host (Ableton, the Standalone ...).
  *
  * A right click on a control: "MIDI Learn" / "Forget MIDI (CC n)" from the plugin, then the host's own menu below
- * (where the host offers one). After "MIDI Learn" the next CC that comes in is that control's. The assignments are
- * saved with the project. A learned CC comes first: the plugin's fixed CCs (mod wheel, ...) skip it.
+ * (where the host offers one). After "MIDI Learn" the next CC that comes in is that control's, on the channel it came
+ * on: the same CC on two channels can drive two controls (CH1 CC45, CH2 CC45). Assignments saved before (no channel)
+ * answer on every channel, as they did. The assignments are saved with the project. A learned CC comes first: the plugin's fixed CCs (mod wheel, ...) skip it.
  *
  * Wiring (header only, JUCE):
  *   processor: public swtd::MidiLearnHost, a member  swtd::MidiLearn midiLearn;
@@ -19,6 +20,7 @@
  */
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "SwtdGesture.h"
 #include <array>
 #include <atomic>
 
@@ -33,16 +35,21 @@ struct MidiLearnHost
     virtual MidiLearn &getMidiLearn() = 0;
 };
 
-class MidiLearn
+class MidiLearn : private juce::Timer
 {
 public:
     static constexpr int NONE = -1;
+    /* a slot: channel * 128 + CC; channel 0 is "any channel" (assignments saved before the channel was kept) */
+    static constexpr int SLOTS = 17 * 128;
     static constexpr int ITEM_LEARN = 0x5D1001, ITEM_FORGET = 0x5D1002;   /* (clear of the host's item IDs) */
     MidiLearn()
     {
         for (auto &a : map)
             a.store(NONE);
+        for (auto &v : pending)
+            v.store(-1.0f);
     }
+    ~MidiLearn() override { stopTimer(); }
 
     /* ---- the audio thread ---- */
     /* true: the message was a learned (or just learned) CC and is used up */
@@ -50,33 +57,36 @@ public:
     {
         if (!m.isController() || mpeMember)
             return false;
-        const int cc = m.getControllerNumber();
+        const int cc = m.getControllerNumber(), ch = juce::jlimit(1, 16, m.getChannel());
         if (!learnable(cc))
             return false;
         const int want = learning.load();
         if (want != NONE) {
-            for (auto &a : map)                          /* one CC per control, one control per CC */
+            for (auto &a : map)                          /* one CC per control, one control per CC and channel */
                 if (a.load() == want)
                     a.store(NONE);
-            map[(size_t)cc].store(want);
+            map[(size_t)(ch * 128 + cc)].store(want);
             learning.store(NONE);
             changed.store(true);
         }
-        const int idx = map[(size_t)cc].load();
+        int s = ch * 128 + cc;                           /* (its own channel first, then an old any-channel one) */
+        if (map[(size_t)s].load() == NONE)
+            s = cc;
+        const int idx = map[(size_t)s].load();
         if (idx == NONE)
             return false;
-        auto &params = proc.getParameters();
-        if (idx < params.size())
-            if (auto *p = params[idx]) {
-                const float v = (float)m.getControllerValue() / 127.0f;
-                if (std::abs(p->getValue() - v) > 1.0e-4f)
-                    p->setValueNotifyingHost(v);
-            }
+        /* no host call from the audio thread: the value waits here, the message thread hands it on (with a gesture) */
+        owner.store(&proc);
+        pending[(size_t)s].store((float)m.getControllerValue() / 127.0f);
         return true;
     }
 
     /* ---- the message thread ---- */
-    void learn(int paramIndex) { learning.store(paramIndex); }
+    void learn(int paramIndex)
+    {
+        learning.store(paramIndex);
+        startTimerHz(30);
+    }
     void cancel() { learning.store(NONE); }
     bool isLearning(int paramIndex) const { return paramIndex != NONE && learning.load() == paramIndex; }
     void forget(int paramIndex)
@@ -87,12 +97,22 @@ public:
         if (learning.load() == paramIndex)
             learning.store(NONE);
     }
+    /* the control's CC number, NONE if it has none (slotFor: with its channel, channel * 128 + CC; 0: any) */
     int ccFor(int paramIndex) const
     {
-        for (int c = 0; c < 128; c++)
+        const int s = slotFor(paramIndex);
+        return s == NONE ? NONE : s % 128;
+    }
+    int slotFor(int paramIndex) const
+    {
+        for (int c = 0; c < SLOTS; c++)
             if (map[(size_t)c].load() == paramIndex)
                 return c;
         return NONE;
+    }
+    static juce::String slotName(int s)
+    {
+        return "CC " + juce::String(s % 128) + (s >= 128 ? ", ch " + juce::String(s / 128) : juce::String());
     }
     /* true once after a CC was learned (an editor may show it) */
     bool justLearned() { return changed.exchange(false); }
@@ -102,12 +122,14 @@ public:
     {
         juce::ValueTree t("SWTDMIDILEARN");
         auto &params = proc.getParameters();
-        for (int c = 0; c < 128; c++) {
+        for (int c = 0; c < SLOTS; c++) {
             const int idx = map[(size_t)c].load();
             if (idx != NONE && idx < params.size())
                 if (auto *p = dynamic_cast<juce::AudioProcessorParameterWithID *>(params[idx])) {
                     juce::ValueTree a("CC");
-                    a.setProperty("cc", c, nullptr);
+                    a.setProperty("cc", c % 128, nullptr);
+                    if (c >= 128)
+                        a.setProperty("ch", c / 128, nullptr);
                     a.setProperty("id", p->paramID, nullptr);
                     t.appendChild(a, nullptr);
                 }
@@ -128,10 +150,11 @@ public:
             return;
         auto &params = proc.getParameters();
         for (auto a : t) {
-            const int c = (int)a.getProperty("cc", -1);
+            const int cc = (int)a.getProperty("cc", -1), ch = (int)a.getProperty("ch", 0);
             const juce::String id = a.getProperty("id").toString();
-            if (c < 0 || c > 127 || id.isEmpty())
+            if (cc < 0 || cc > 127 || ch < 0 || ch > 16 || id.isEmpty())
                 continue;
+            const int c = ch * 128 + cc;
             for (int i = 0; i < params.size(); i++)
                 if (auto *p = dynamic_cast<juce::AudioProcessorParameterWithID *>(params[i]))
                     if (p->paramID == id) {
@@ -140,6 +163,11 @@ public:
                     }
         }
         state.removeChild(t, nullptr);
+        for (auto &a : map)
+            if (a.load() != NONE) {
+                startTimerHz(30);
+                break;
+            }
     }
 
     /* a right click on a control: the plugin's two items, then the host's menu (MIDI learn, automation ...) where
@@ -173,13 +201,13 @@ public:
         }
         MidiLearn &ml = host->getMidiLearn();
         const int idx = p->getParameterIndex();
-        const int cc = ml.ccFor(idx);
+        const int cc = ml.slotFor(idx);
         juce::PopupMenu m;
         if (ml.isLearning(idx))
             m.addItem(ITEM_LEARN, "MIDI Learn: move a controller ... (click to cancel)");
         else
             m.addItem(ITEM_LEARN, "MIDI Learn");
-        m.addItem(ITEM_FORGET, cc == NONE ? juce::String("Forget MIDI") : "Forget MIDI (CC " + juce::String(cc) + ")", cc != NONE);
+        m.addItem(ITEM_FORGET, cc == NONE ? juce::String("Forget MIDI") : "Forget MIDI (" + slotName(cc) + ")", cc != NONE);
         if (hostMenu) {
             m.addSeparator();
             m.addSectionHeader("Host");
@@ -206,7 +234,50 @@ private:
     {
         return !(cc == 0 || cc == 32 || cc == 6 || cc == 38 || (cc >= 96 && cc <= 101) || cc >= 120);
     }
-    std::array<std::atomic<int>, 128> map;
+    std::array<std::atomic<int>, SLOTS> map;
+    /* the message thread: hand waiting CC values to the host, a gesture around each run of moves */
+    void timerCallback() override
+    {
+        auto *proc = owner.load();
+        if (proc == nullptr)
+            return;
+        auto &params = proc->getParameters();
+        for (int c = 0; c < SLOTS; c++) {
+            const float v = pending[(size_t)c].exchange(-1.0f);
+            const int idx = map[(size_t)c].load();
+            auto *p = (idx != NONE && idx < params.size()) ? params[idx] : nullptr;
+            auto *open = (quiet[(size_t)c] >= 0 && openIdx[(size_t)c] < params.size()) ? params[openIdx[(size_t)c]] : nullptr;
+            if (quiet[(size_t)c] >= 0 && open != p) {          /* the CC was re-learnt / forgotten mid-move: close the old one */
+                if (open != nullptr)
+                    swtd::gestureEnd(open);
+                quiet[(size_t)c] = -1;
+            }
+            if (v >= 0.0f && p != nullptr) {
+                if (quiet[(size_t)c] < 0) {
+                    swtd::gestureBegin(p);
+                    openIdx[(size_t)c] = idx;
+                }
+                quiet[(size_t)c] = 0;
+                if (std::abs(p->getValue() - v) > 1.0e-4f)
+                    p->setValueNotifyingHost(v);
+            } else if (quiet[(size_t)c] >= 0 && ++quiet[(size_t)c] > 9) {   /* ~0.3 s still: the move is over */
+                if (p != nullptr)
+                    swtd::gestureEnd(p);
+                quiet[(size_t)c] = -1;
+            }
+        }
+    }
+    std::array<std::atomic<float>, SLOTS> pending;   /* -1: nothing waiting */
+    std::array<int, SLOTS> quiet = makeQuiet();
+    std::array<int, SLOTS> openIdx{};                /* message thread: the parameter its open gesture belongs to */      /* message thread: -1 no gesture open, else ticks without a move */
+    std::atomic<juce::AudioProcessor *> owner{nullptr};
+    static std::array<int, SLOTS> makeQuiet()
+    {
+        std::array<int, SLOTS> q;
+        q.fill(-1);
+        return q;
+    }
+
     std::atomic<int> learning{NONE};
     std::atomic<bool> changed{false};
 };

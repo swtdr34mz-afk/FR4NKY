@@ -56,7 +56,15 @@ inline void gestureTouch (juce::Component* owner, juce::AudioProcessorParameter*
     juce::Component::SafePointer<juce::Component> safe (owner);
     juce::Timer::callAfterDelay (ms, [safe, p, gen]
     {
-        if (safe == nullptr) return;
+        if (safe == nullptr)
+        {   /* the window closed meanwhile (the plugin may be gone too: p is only looked up, never used): forgotten,
+               or every later gesture on this parameter - or on a new one at the same address - would be swallowed */
+            const juce::SpinLock::ScopedLockType sl (gesture_detail::lock());
+            auto& mm = gesture_detail::open();
+            auto i = mm.find (p);
+            if (i != mm.end() && i->second.gen == gen) mm.erase (i);
+            return;
+        }
         {
             const juce::SpinLock::ScopedLockType sl (gesture_detail::lock());
             auto& mm = gesture_detail::open();
