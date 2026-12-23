@@ -1,6 +1,8 @@
 # Changes
 
 ## Unreleased
+- New: COMMUNITY - the players' presets from the Discord forum #presets right inside FR4NKY. Filter by kind (pad, bass, pluck ...), search, TOP RATED; play one on trial with a short phrase (LOOP, click the bar to jump around), your own sound comes back when you close it. IMPORT keeps it in your presets (Community folder). Right-click a player to hide their presets, HIDDEN USERS brings them back. The presets are rebuilt from their knob values every night and signed, so nothing but knob values ever reaches the plugin.
+- SHARE asks what your patch is first (pad, bass ...) and puts the post text in your clipboard.
 
 ## 1.4
 - Fix: the echo no longer chirps when its TIME is thrown from one end to the other, and the first echo after a program change is in tune at once. <!-- no-announce -->

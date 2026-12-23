@@ -126,9 +126,11 @@ public:
     ~Fr4nkyEditor() override;
     void resized() override;
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff15171a)); }
+    void openCommunity();   /* the COMMUNITY presets window (SwtdCommunity.h) */
 
 private:
     Fr4nkyProcessor &proc;
+    std::unique_ptr<swtd::community::Browser> community;
     Fr4nkyPanel panel;
     bool sized = false;
     szoom::Driver zoom{*this, panel, (float)Fr4nkyPanel::W, (float)Fr4nkyPanel::H, juce::Colour(0xffd9dccb), juce::Colour(0xffd9dccb), &panel.sharp};

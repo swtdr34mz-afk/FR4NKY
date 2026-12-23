@@ -982,7 +982,8 @@ public:
     Rectangle<float> nextBox() const { return {36, 0, 34, (float)getHeight()}; }
     Rectangle<float> saveBox() const { return {(float)getWidth() - 144, 0, 70, (float)getHeight()}; }
     Rectangle<float> shareBox() const { return {(float)getWidth() - 72, 0, 72, (float)getHeight()}; }
-    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 222, (float)getHeight()}; }
+    Rectangle<float> communityBox() const { return {(float)getWidth() - 262, 0, 114, (float)getHeight()}; }
+    Rectangle<float> nameBox() const { return {74, 0, (float)getWidth() - 340, (float)getHeight()}; }
     void paint(Graphics &g) override
     {
         auto glass = [&](Rectangle<float> r) {
@@ -994,7 +995,7 @@ public:
             g.fillRoundedRectangle(r.reduced(2.0f).withHeight(r.getHeight() * 0.4f), 2.5f);
         };
         const Colour green(0xff9dff6a);
-        for (auto r : {prevBox(), nextBox(), saveBox(), shareBox()})
+        for (auto r : {prevBox(), nextBox(), saveBox(), shareBox(), communityBox()})
             glass(r);
         glass(nameBox());
         g.setColour(green.withAlpha(0.85f));
@@ -1012,6 +1013,8 @@ public:
         g.setFont(rvui::font(Face::mono, 15.0f));
         g.drawText("SAVE", saveBox(), Justification::centred);
         g.drawText("SHARE", shareBox(), Justification::centred);
+        g.setFont(rvui::font(Face::mono, 13.0f));
+        g.drawText("COMMUNITY", communityBox(), Justification::centred);
         g.setColour(green);
         g.setFont(rvui::font(Face::mono, 19.0f));
         g.drawFittedText(pn.proc.presetName.toUpperCase(), nameBox().reduced(12, 0).toNearestInt(), Justification::centred, 1, 0.8f);
@@ -1034,25 +1037,41 @@ public:
             save();
         else if (shareBox().contains(p))
             share();
-        else
+        else if (communityBox().contains(p)) {
+            if (auto *ed = findParentComponentOfClass<Fr4nkyEditor>())
+                ed->openCommunity();
+        } else
             list();
     }
 
-private:
-    /* SHARE: the patch and its last 10 seconds into a folder, the folder and the user-patches channel opened */
+    /* SHARE: what it is (the COMMUNITY browser's category), then the patch and its last 10 seconds into a folder,
+       the folder and the forum opened, the post's text ready to paste */
     void share()
+    {
+        SafePointer<PresetBar> self(this);
+        swtd::community::pickCategory(this, [self](String cat) {
+            if (self != nullptr)
+                self->shareAs(cat);
+        });
+    }
+
+private:
+    void shareAs(const String &cat)
     {
         File wav, patch;
         String why;
-        if (!pn.proc.share(wav, patch, why)) {
+        if (!pn.proc.share(wav, patch, why, cat)) {
             AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE", why, "OK", this);
             return;
         }
         wav.revealToUser();
         URL("https://discord.com/channels/1575084208001523804/1581083936598138941").launchInDefaultBrowser();
+        SystemClipboard::copyTextToClipboard(patch.getFileNameWithoutExtension() + (cat.isNotEmpty() ? "  #" + cat.toLowerCase() : String())
+                                             + "  - one line on what it is");
         AlertWindow::showMessageBoxAsync(MessageBoxIconType::NoIcon, "SHARE YOUR MONSTER",
                                          "Your patch and its last seconds are in the folder that just opened:\n\n" + patch.getFileName() + "\n"
-                                             + wav.getFileName() + "\n\nDrag both into the FR4NKY post in #presets on Discord and say what to play.",
+                                             + wav.getFileName() + "\n\nDrag both into the FR4NKY post in #presets on Discord, paste the text "
+                                             "that's ready (Ctrl/Cmd+V) and say what it is.",
                                          "OK", this);
     }
     void list()
@@ -2925,7 +2944,7 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
             f.label = "TOUCH PLATES";
         else if (auto *bar = dynamic_cast<PresetBar *>(&c)) {
             const auto q = pt.toFloat();
-            f.label = bar->shareBox().contains(q) ? "SHARE" : bar->saveBox().contains(q) ? "SAVE" : String();
+            f.label = bar->shareBox().contains(q) ? "SHARE" : bar->saveBox().contains(q) ? "SAVE" : bar->communityBox().contains(q) ? "COMMUNITY" : String();
         }
         return f;
     });
@@ -2935,10 +2954,39 @@ Fr4nkyEditor::Fr4nkyEditor(Fr4nkyProcessor &p) : AudioProcessorEditor(&p), proc(
 
 Fr4nkyEditor::~Fr4nkyEditor() = default;
 
+/* COMMUNITY: the players' presets from Discord over the whole window (SwtdCommunity.h) */
+void Fr4nkyEditor::openCommunity()
+{
+    swtd::community::Config c;
+    c.slug = c.name = "FR4NKY";
+    c.ext = "fr4nky";
+    c.accent = Colour(0xff9dff6a);
+    c.audition = [this](const String &xml, const String &name) { return proc.audition(xml, name); };
+    c.restore = [this] { proc.endTrial(false); };
+    c.keep = [this] { proc.endTrial(true); };
+    c.share = [this] {
+        for (auto &o : panel.owned)
+            if (auto *bar = dynamic_cast<PresetBar *>(o.get()))
+                bar->share();
+    };
+    community = std::make_unique<swtd::community::Browser>(c, proc.community);
+    Component::SafePointer<Fr4nkyEditor> self(this);
+    community->onClose = [self] {
+        if (self != nullptr)
+            MessageManager::callAsync([self] { if (self != nullptr) self->community.reset(); });
+    };
+    addAndMakeVisible(*community);
+    community->setBounds(getLocalBounds());
+    community->setWantsKeyboardFocus(true);
+    community->grabKeyboardFocus();
+}
+
 void Fr4nkyEditor::resized()
 {
     float s = (float)getWidth() / (float)Fr4nkyPanel::W;
     zoom.resized();
+    if (community != nullptr)
+        community->setBounds(getLocalBounds());
     help.place(HELP_X, HELP_Y, HELP_D);
     if (!sized)
         return;
