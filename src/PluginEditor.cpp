@@ -6,6 +6,7 @@
 #include "Loot.h"
 #include "WindowSize.h"
 #include "ui/DonorArt.h"
+#include "SwtdPicture.h"
 
 using namespace juce;
 using namespace fk;
@@ -191,7 +192,7 @@ static float labLampAt(Point<float> p)
  * Drawn under the controls; light, never a veil. */
 static Image labLampLayer(int w, int h, float sc)
 {
-    Image out(Image::ARGB, w, h, true);
+    Image out = swtd::picture(Image::ARGB, w, h, true);
     Image::BitmapData bd(out, Image::BitmapData::writeOnly);
     auto hsh = [](int x, int y, int s) {
         unsigned k = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)s * 2246822519u;
@@ -609,7 +610,7 @@ static void wreckedScreen(Graphics &g, Rectangle<float> b, Colour ink, const Str
         {
             /* the bloom: the text blurred wide (drawn small and blown up), twice */
             const int bw = jmax(1, tr.getWidth()), bh = jmax(1, tr.getHeight());
-            Image glow(Image::ARGB, jmax(1, bw / 3), jmax(1, bh / 3), true);
+            Image glow = swtd::picture(Image::ARGB, jmax(1, bw / 3), jmax(1, bh / 3), true);
             {
                 Graphics gg(glow);
                 gg.addTransform(AffineTransform::scale(1.0f / 3.0f));
@@ -1575,8 +1576,8 @@ private:
                     m[(size_t)(y * w + x)] = a / 5.0f;
                 }
         }
-        red = Image(Image::ARGB, w, h, true);
-        hot = Image(Image::ARGB, w, h, true);
+        red = swtd::picture(Image::ARGB, w, h, true);
+        hot = swtd::picture(Image::ARGB, w, h, true);
         Image::BitmapData rb(red, Image::BitmapData::writeOnly), hb(hot, Image::BitmapData::writeOnly);
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) {
@@ -1684,7 +1685,7 @@ public:
         const float sc = (float)g.getInternalContext().getPhysicalPixelScaleFactor();
         const int w = roundToInt((float)getWidth() * sc), h = roundToInt((float)getHeight() * sc);
         if (!face.isValid() || face.getWidth() != w) {
-            face = Image(Image::ARGB, jmax(1, w), jmax(1, h), true);
+            face = swtd::picture(Image::ARGB, jmax(1, w), jmax(1, h), true);
             Graphics fg(face);
             fg.addTransform(AffineTransform::scale(sc));
             drawFace(fg);
@@ -1828,7 +1829,7 @@ private:
     void makeGlass()
     {
         const auto f = faceRect();
-        glass = Image(Image::ARGB, jmax(1, (int)f.getWidth() * 2), jmax(1, (int)f.getHeight() * 2), true);
+        glass = swtd::picture(Image::ARGB, jmax(1, (int)f.getWidth() * 2), jmax(1, (int)f.getHeight() * 2), true);
         Graphics g(glass);
         g.addTransform(AffineTransform::scale(2.0f));
         Random r(66);
@@ -2634,7 +2635,7 @@ void Fr4nkyPanel::drawModule(Graphics &g, int m, float sc)
             ga.addFittedText(rvui::font(Face::title, 17.0f), "SPECTRUM NC_23", t.getX(), t.getY(), t.getWidth(), t.getHeight(), Justification::centred, 1, 0.85f);
             Path tx;
             ga.createPath(tx);
-            Image bl(Image::ARGB, 48, 10, true);   /* its glow: the letters small and blown up */
+            Image bl = swtd::picture(Image::ARGB, 48, 10, true);   /* its glow: the letters small and blown up */
             {
                 Graphics gg(bl);
                 gg.addTransform(AffineTransform::translation(-t.getX(), -t.getY()).scaled(48.0f / t.getWidth(), 10.0f / t.getHeight()));
@@ -2834,7 +2835,7 @@ void Fr4nkyPanel::paint(Graphics &g)
     float full = sharp.full(sc);
     if (sharp.remake(background, backgroundScale, full)) {
         backgroundScale = full;
-        background = Image(Image::RGB, jmax(1, (int)std::ceil(W * full)), jmax(1, (int)std::ceil(H * full)), true);
+        background = swtd::picture(Image::RGB, jmax(1, (int)std::ceil(W * full)), jmax(1, (int)std::ceil(H * full)), true);
         Graphics bg(background);
         bg.addTransform(AffineTransform::scale(full));
         paintBackground(bg, full);
