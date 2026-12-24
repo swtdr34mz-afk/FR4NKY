@@ -7,6 +7,7 @@
 #include <mutex>
 #include <vector>
 #include <thread>
+#include "../SwtdPicture.h"
 
 namespace dart
 {
@@ -25,7 +26,7 @@ juce::Image load(const juce::String &name)
     int size = 0;
     auto res = name.replaceCharacter('.', '_');
     if (auto *data = BinaryData::getNamedResource(res.toRawUTF8(), size))
-        return juce::ImageFileFormat::loadFrom(data, (size_t)size);
+        return swtd::soft(juce::ImageFileFormat::loadFrom(data, (size_t)size));
     return {};
 }
 
@@ -272,8 +273,8 @@ juce::Image strip(const juce::Image &rgb, const juce::Image &outline = {}, float
 static juce::Image drawnStrip(int fs, int nf, int seed, juce::Image &mask)
 {
     const int up = 2, F = fs * up;
-    juce::Image out(juce::Image::RGB, fs * nf, fs, true);
-    juce::Image one(juce::Image::ARGB, F, F, true);
+    juce::Image out = swtd::picture(juce::Image::RGB, fs * nf, fs, true);
+    juce::Image one = swtd::picture(juce::Image::ARGB, F, F, true);
     const bool hq = rvart::isHQ();
     rvart::setHQ(false);   /* (drawn at twice the size and scaled down: the fine rings come clean without HQ's nine samples) */
     /* the knob's cap in its frame as the photo strips hold it (the body fills 0.9 of the place, the cap 0.8) */
@@ -287,7 +288,7 @@ static juce::Image drawnStrip(int fs, int nf, int seed, juce::Image &mask)
         }
         auto small = one.rescaled(fs, fs, juce::Graphics::highResamplingQuality);
         if (f == 0) {
-            mask = juce::Image(juce::Image::RGB, fs, fs, true);
+            mask = swtd::picture(juce::Image::RGB, fs, fs, true);
             juce::Image::BitmapData sb(small, juce::Image::BitmapData::readOnly), mb(mask, juce::Image::BitmapData::writeOnly);
             for (int y = 0; y < fs; y++)
                 for (int x = 0; x < fs; x++) {
@@ -410,7 +411,7 @@ juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h, int donor, f
     juce::SharedResourcePointer<Store> st;
     juce::Colour mean;
     const auto &full = st->skin(idx, mean);
-    juce::Image out(juce::Image::RGB, juce::jmax(1, w), juce::jmax(1, h), true);
+    juce::Image out = swtd::picture(juce::Image::RGB, juce::jmax(1, w), juce::jmax(1, h), true);
     if (!full.isValid())
         return out;
     auto s = src.isEmpty() ? full.getBounds().toFloat() : (src * 2.0f).getIntersection(full.getBounds().toFloat());
@@ -425,7 +426,7 @@ juce::Image skin(int idx, juce::Rectangle<float> src, int w, int h, int donor, f
     if (!a.surf.isValid())
         return out;
     const int W = out.getWidth(), H = out.getHeight();
-    auto luma = juce::Image(juce::Image::SingleChannel, W, H, false);
+    auto luma = swtd::picture(juce::Image::SingleChannel, W, H, false);
     {
         juce::Image::BitmapData ob(out, juce::Image::BitmapData::readOnly), lb(luma, juce::Image::BitmapData::writeOnly);
         for (int y = 0; y < H; y++)
@@ -564,7 +565,7 @@ juce::Image material(int id, juce::Rectangle<float> r, juce::Rectangle<float> pa
     auto &a = st->get(id);
     const auto &gm = st->grimeMap();
     const int W = juce::jmax(1, (int)std::ceil(r.getWidth() * scale)), H = juce::jmax(1, (int)std::ceil(r.getHeight() * scale));
-    juce::Image out(juce::Image::RGB, W, H, false);
+    juce::Image out = swtd::picture(juce::Image::RGB, W, H, false);
     juce::Random rnd(seed * 7919 + 17);
     const int ox = rnd.nextInt(4096), oy = rnd.nextInt(4096), gx = rnd.nextInt(1024), gy = rnd.nextInt(1024);
     juce::Image::BitmapData ob(out, juce::Image::BitmapData::writeOnly);

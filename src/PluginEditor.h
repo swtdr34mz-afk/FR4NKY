@@ -20,6 +20,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "TipsText.h"
 #include "ManualText.h"
+#include "SwtdPicture.h"
 
 class Fr4nkyPanel : public juce::Component, private juce::Timer
 {
@@ -136,5 +137,6 @@ private:
     swtd::Tips tips{this, "fr4nky", kTips};
     swtd::HelpButton help{"fr4nky"};
     swtd::ValueEntry values{this, tips};
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(Fr4nkyEditor)
 };
