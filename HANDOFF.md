@@ -27,7 +27,7 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Die Optik kommt jetzt aus dem Referenzbild (tools/donor-art/reference.png): `tools/donor-art/skins.py` schneidet daraus res/skin/M0..M15.jpg, HEADER.jpg, CHASSIS.jpg (2 px pro Pixel), Beschriftungen/Regler werden übermalt, unsere werden darübergezeichnet.
 - `dart::skin()` lädt sie; `materialOf` nimmt pro Modul sein Stück (DS→DELAY-, LF→CHORUS-, DRONE→ENVELOPES-Platte, leere Slots → die leeren Slots des Bildes).
 - Schweißnähte, Sticker, Spinnweben, eigene Klammern (außer bei umsortierten Effekten: Naht-Streifen aus dem Bild) sind aus.
-- Offen: VU-Meter im Header (unser flaches kV-Meter liegt über dem gemalten VU), neue Vorlagen für Modul-Varianten, falls Tom welche liefert.
+- Offen: VU-Meter im Header (unser flaches kV-Meter liegt über dem gemalten VU), neue Vorlagen für Modul-Varianten, falls swtdr34mz welche liefert.
 
 ## Stand 10.12.2026 abends (PR #2, beta-1)
 - PR #1 wurde um 21:04 gemergt (trotz hold); PR #2 trägt alles danach. Beta-Downloads >10 MB: Homepage tools/beta.py lädt sie als Pre-Release ins Homepage-Repo und verlinkt sie.
@@ -40,13 +40,13 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Loot-Stufen: 3 Teile → DROHNE, 2 Presets → K37-Filter, 5 Presets → YR-1998, 5 min am Patch → TIMEZONE, 10 min → FIKH-ST.
 - Beta-Post (Homepage beta.yml) zuletzt bei 05ae837; neue Stände brauchen einen grünen Lauf mit Mac (workflow_dispatch) – Mac/Linux nur auf Ansage starten.
 - Offen: YR-1998-Optik, PIPAPO-Chorus-Stereo, evtl. weitere Loot-Preise (SOLARIUM, P6/F1VE-Chorus, Skin).
-- Nächster Schritt: Tom testet den Windows-Build von 5ca608e; danach hold vom PR #2 nehmen, wenn er „raus“ sagt.
+- Nächster Schritt: swtdr34mz testet den Windows-Build von 5ca608e; danach hold vom PR #2 nehmen, wenn er „raus“ sagt.
 
 ## Stand 11.12.2026 vormittags (PR #3)
 - Dazu: Init Patch, P6-Chorus-Fix, CRUISE-Namen, Wertkasten-Redraw, Tooltips + ?-Knopf + Manual (homepage manuals/fr4nky, Worte in tools/manuals/content.py M['fr4nky']), ParamWatch, Strg-Klick-Werte, SHARE (Patch + 10 s WAV, oeffnet #user-patches), DRIVE/DL MIX/SX BLEND ohne Zipper, LOW SPLIT (GLOBAL oben rechts).
 - SwtdHelp.h: lokale Aenderung viewportOf() statt getViewport() (JUCE 8.0.9 hat kein getViewport) - beim naechsten swtd-common-Sync beachten.
 - Tests: FR4NKY_SWEEP / FR4NKY_SWEEP2 (jeder Regler tut etwas), FR4NKY_ZIP (jeder Regler ohne Zipper), FR4NKY_TIPS / FR4NKY_WATCH / FR4NKY_SHARE / FR4NKY_PERF im Shot-Tool.
-- Loot neu (11.12.): Start = P6 OSC, K37 FILTER, P6 CHORUS, PIPAPO HALL, DRUMFRUIT DRIVE; 14 Stufen in PluginProcessor.cpp prize(); Datei lab2.xml. Offen: 2-3 weitere Module als Belohnung (Vorschlaege an Tom).
+- Loot neu (11.12.): Start = P6 OSC, K37 FILTER, P6 CHORUS, PIPAPO HALL, DRUMFRUIT DRIVE; 14 Stufen in PluginProcessor.cpp prize(); Datei lab2.xml. Offen: 2-3 weitere Module als Belohnung (Vorschlaege an swtdr34mz).
 - Idee offen: COLLAPSE / MUTATE als DRONE-Spender.
 - COLLAPSE als DRONE-Spender (dsp/col: Kopie aus COLLAPSE-VST, eigener Namespace colx; ColDrone.cpp). Stage2::tempo wird jetzt aus processBlock gefuettert.
 - Neue Spender (11.12.): DR34MLESS-OSC (S_DR, Engine.cpp case S_DR + Ring), MATRATZE-Filter (S_MT, mzLadder), SCHALL&RAUM (dsp/sr, ShimmerRoom). Loot jetzt 17 Stufen.
@@ -61,6 +61,6 @@ before configuring; `-DFR4NKY_SNAPSHOT=ON` builds `Fr4nkyShot` (a PNG of the edi
 - Offen: Welcome-Card nach Preset-Konzept, YR-1998-Optik, PIPAPO-Chorus Stereo, Schatten der P6-Regler rechts unten etwas hart. Lokal: git fetch origin main aktualisiert origin/main nicht (FETCH_HEAD nehmen).
 
 ## (erledigt) Release-Plan Sonntag 13.12.2026
-- Tom macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
+- swtdr34mz macht vorher das HOLYMOLY-Video (anderer Chat). FR4NKY bleibt bis dahin auf hold (PR #3).
 - Release-Ablauf: Windows-Build final, hold weg + Label mac, Mac gruen, mergen -> Auto-Release; Homepage-Karte (neu, Synths, 200-255 Zeichen, eigene Idee ohne "in the spirit of"), Manual-Knopf auf der Karte, gen_index.py fuer manuals/ (fr4nky schon in ORDER), Discord-Post (nur Neuheiten, kein Name).
 - Offene Ideen: Welcome-Card + 3 SIGNATURE-Presets nach dem Preset-Konzept (noch nicht gemacht: aktuell Init + 10 alte Presets).
