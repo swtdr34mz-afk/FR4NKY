@@ -150,7 +150,7 @@ void Fr4nkyProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiB
             engine.bend((float)(msg.getPitchWheelValue() - 8192) / 8192.0f);
         else if (msg.isSustainPedalOn())
             engine.sustain(true);
-        else if (msg.isSustainPedalOff())
+        else if (msg.isSustainPedalOff() || msg.isResetAllControllers())
             engine.sustain(false);
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
             engine.allOff();
